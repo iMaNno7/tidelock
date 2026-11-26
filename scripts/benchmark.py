@@ -36,7 +36,7 @@ def config(participants, max_pending, initial_a=0, account_policy=None):
 def write_workload(path, kind, count, participants=32):
     max_pending = min(1_000_000, max(1, count + 1))
     opening = count if kind == "gross" else 0
-    if kind in ("account-policy", "reprioritize"):
+    if kind in ("account-policy", "reprioritize", "multi-prerequisite"):
         participants = 2
         opening = count // 2 if kind == "account-policy" else 0
     with path.open("w", encoding="utf-8", newline="\n") as stream:
@@ -47,7 +47,7 @@ def write_workload(path, kind, count, participants=32):
             receiver = (sender + 1) % participants
             if kind == "gross":
                 sender, receiver = 0, 1
-            elif kind in ("account-policy", "reprioritize"):
+            elif kind in ("account-policy", "reprioritize", "multi-prerequisite"):
                 sender, receiver = 0, 1
             payment = {"type": "pay", "id": f"p{i}", "day": 1, "currency": "EUR",
                        "from": f"P{sender:03d}", "to": f"P{receiver:03d}",
@@ -55,6 +55,8 @@ def write_workload(path, kind, count, participants=32):
                        "priority": "normal"}
             if kind == "dependency-chain" and i > 0:
                 payment["after"] = f"p{i - 1}"
+            elif kind == "multi-prerequisite" and i > 1:
+                payment["afterAll"] = [f"p{i - 1}", f"p{i - 2}"]
             stream.write(json.dumps(payment, separators=(",", ":")) + "\n")
         if kind == "reprioritize":
             for i in range(count):
@@ -141,6 +143,7 @@ def main():
         ("dependency-chain-4096", "dependency-chain", 4_096, 32),
         ("account-policy-4096", "account-policy", 4_096, 2),
         ("reprioritize-4096", "reprioritize", 4_096, 2),
+        ("multi-prerequisite-4096", "multi-prerequisite", 4_096, 2),
     ]
     with tempfile.TemporaryDirectory(prefix="tidelock-bench-") as directory:
         temp = Path(directory)

@@ -5,7 +5,7 @@ namespace Tidelock.Core;
 internal sealed class CommandParser(Config config)
 {
     private static readonly string[] Allowed =
-        ["type", "id", "day", "currency", "from", "to", "amount", "priority", "after", "target"];
+        ["type", "id", "day", "currency", "from", "to", "amount", "priority", "after", "afterAll", "target"];
 
     public Command Parse(ReadOnlySpan<byte> line)
     {
@@ -35,7 +35,8 @@ internal sealed class CommandParser(Config config)
     {
         if (f.Count is < 8 or > 9 ||
             !Has(f, "type", "id", "day", "currency", "from", "to", "amount", "priority") ||
-            f.Keys.Any(key => key is not ("type" or "id" or "day" or "currency" or "from" or "to" or "amount" or "priority" or "after")))
+            f.Keys.Any(key => key is not ("type" or "id" or "day" or "currency" or "from" or "to" or "amount" or "priority" or "after" or "afterAll")) ||
+            f.ContainsKey("after") && f.ContainsKey("afterAll"))
             return new Command();
         var id = Config.String(f["id"]);
         var day = Config.Integer(f["day"]);
@@ -45,12 +46,20 @@ internal sealed class CommandParser(Config config)
         var amount = Config.Integer(f["amount"]);
         var priority = Config.String(f["priority"]);
         var after = f.TryGetValue("after", out var afterValue) ? Config.String(afterValue) : "";
+        var afterAll = f.TryGetValue("afterAll", out var afterAllValue)
+            ? Config.Array(afterAllValue).Select(Config.String).ToArray()
+            : [];
         if (!Config.ValidId(id) || !Config.ValidId(from) || !Config.ValidId(to) ||
             !Config.ValidCurrency(currency) || (priority != "urgent" && priority != "normal") ||
-            (f.ContainsKey("after") && !Config.ValidId(after)))
+            (f.ContainsKey("after") && !Config.ValidId(after)) ||
+            (f.ContainsKey("afterAll") && (afterAll.Length is < 1 or > 16 ||
+                afterAll.Any(value => !Config.ValidId(value)) ||
+                afterAll.Distinct(StringComparer.Ordinal).Count() != afterAll.Length)))
             return new Command();
 
-        var payload = new Payload(day, currency, from, to, amount, priority == "urgent", after);
+        Array.Sort(afterAll, StringComparer.Ordinal);
+        var payload = new Payload(day, currency, from, to, amount, priority == "urgent", after,
+            string.Join(',', afterAll));
         var command = new Command
         {
             Kind = CommandKind.Pay,
@@ -58,6 +67,7 @@ internal sealed class CommandParser(Config config)
             Day = day,
             Payload = payload,
             After = after,
+            AfterAll = afterAll,
             Amount = amount,
             Urgent = payload.Urgent
         };
@@ -102,6 +112,7 @@ internal sealed class CommandParser(Config config)
             Day = command.Day,
             Payload = command.Payload,
             After = command.After,
+            AfterAll = command.AfterAll,
             Amount = command.Amount,
             Urgent = command.Urgent,
             Currency = currency,
@@ -116,6 +127,7 @@ internal sealed class CommandParser(Config config)
             Day = command.Day,
             Payload = command.Payload,
             After = command.After,
+            AfterAll = command.AfterAll,
             Amount = command.Amount,
             Urgent = command.Urgent,
             ReferenceCode = code

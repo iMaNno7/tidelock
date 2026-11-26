@@ -101,7 +101,7 @@ implement authentication or TLS.
 
 ## Validation
 
-The 17 shared fixtures are independent expected-output files, hand-derived
+The 20 shared fixtures are independent expected-output files, hand-derived
 from the specification. CI compares exact output from both implementations,
 including Go runs with one and four parser workers. Tests also cover randomized
 settlement invariants, API concurrency, line/parser boundaries, financial

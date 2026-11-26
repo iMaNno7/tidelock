@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"io"
+	"sort"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -57,16 +59,18 @@ type Payload struct {
 	Amount   int64
 	Urgent   bool
 	After    string
+	AfterAll string
 }
 
 // Command is the result of the stateless stages 1 and 2. Parsing it has no side
 // effects, so many commands can be parsed concurrently.
 type Command struct {
-	Kind    Kind
-	ID      string // payment id, or cancel/reprioritize target
-	Day     int64
-	Urgent  bool
-	Payload Payload
+	Kind     Kind
+	ID       string // payment id, or cancel/reprioritize target
+	Day      int64
+	Urgent   bool
+	AfterAll []string
+	Payload  Payload
 
 	refCode  Code // stage 2 failure
 	currency int
@@ -96,6 +100,7 @@ const (
 	fAmount
 	fPriority
 	fAfter
+	fAfterAll
 	fTarget
 )
 
@@ -109,6 +114,7 @@ const (
 type rawFields struct {
 	seen                                                 int
 	typ, id, currency, from, to, priority, after, target string
+	afterAll                                             []string
 	day, amount                                          int64
 }
 
@@ -119,15 +125,24 @@ func (p *Parser) Parse(line []byte) Command {
 		return Command{}
 	}
 	switch {
-	case f.typ == "pay" && f.seen&^fAfter == payRequired:
-		if !validID(f.id) || !validID(f.from) || !validID(f.to) || !validCurrency(f.currency) ||
-			(f.priority != "urgent" && f.priority != "normal") || (f.seen&fAfter != 0 && !validID(f.after)) {
+	case f.typ == "pay" && f.seen&^(fAfter|fAfterAll) == payRequired:
+		if f.seen&fAfter != 0 && f.seen&fAfterAll != 0 {
 			return Command{}
 		}
+		if len(f.afterAll) > 16 {
+			return Command{}
+		}
+		if !validID(f.id) || !validID(f.from) || !validID(f.to) || !validCurrency(f.currency) ||
+			(f.priority != "urgent" && f.priority != "normal") || (f.seen&fAfter != 0 && !validID(f.after)) ||
+			(f.seen&fAfterAll != 0 && (len(f.afterAll) == 0 || !validDistinctIDs(f.afterAll))) {
+			return Command{}
+		}
+		sort.Strings(f.afterAll)
+		afterAllKey := strings.Join(f.afterAll, ",")
 		c := Command{Kind: Pay, ID: f.id, Day: f.day, Payload: Payload{
 			Day: f.day, Currency: f.currency, From: f.from, To: f.to, Amount: f.amount,
-			Urgent: f.priority == "urgent", After: f.after,
-		}}
+			Urgent: f.priority == "urgent", After: f.after, AfterAll: afterAllKey,
+		}, AfterAll: f.afterAll}
 		p.resolve(&c)
 		return c
 	case f.typ == "cancel" && f.seen == cancelRequired && validID(f.target):
@@ -139,6 +154,20 @@ func (p *Parser) Parse(line []byte) Command {
 		return Command{Kind: EndOfDay, Day: f.day}
 	}
 	return Command{}
+}
+
+func validDistinctIDs(ids []string) bool {
+	for i, id := range ids {
+		if !validID(id) {
+			return false
+		}
+		for j := 0; j < i; j++ {
+			if ids[j] == id {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // resolve is stage 2 (REQ-11).
@@ -209,6 +238,26 @@ func (p *Parser) decode(line []byte, f *rawFields) bool {
 			text, bit = &f.priority, fPriority
 		case "after":
 			text, bit = &f.after, fAfter
+		case "afterAll":
+			f.seen |= fAfterAll
+			tok, err := p.dec.ReadToken()
+			if err != nil || tok.Kind() != '[' {
+				return false
+			}
+			for {
+				tok, err = p.dec.ReadToken()
+				if err != nil {
+					return false
+				}
+				if tok.Kind() == ']' {
+					break
+				}
+				if tok.Kind() != '"' || len(f.afterAll) == 16 {
+					return false
+				}
+				f.afterAll = append(f.afterAll, tok.String())
+			}
+			continue
 		case "target":
 			text, bit = &f.target, fTarget
 		default:

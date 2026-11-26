@@ -21,23 +21,26 @@ From the repository root:
 python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/baseline-local.json
 python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/e1-local.json
 python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/e2-local.json
-python3 scripts/benchmark-http.py
+python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/e3-local.json
+python3 scripts/benchmark-http.py --output benchmarks/results/http-e3-local.json
 python3 scripts/render-benchmark-chart.py
 python3 scripts/render-benchmark-chart.py --input benchmarks/results/e1-local.json --output benchmarks/results/batch-throughput-e1.svg
 python3 scripts/render-benchmark-chart.py --input benchmarks/results/e2-local.json --output benchmarks/results/batch-throughput-e2.svg
+python3 scripts/render-benchmark-chart.py --input benchmarks/results/e3-local.json --output benchmarks/results/batch-throughput-e3.svg
 ```
 
 The first script builds both release executables and runs the same JSONL input
 bytes through each implementation. It includes gross settlement at 10,000 and
 100,000 payments, an offsetting ring at 128, 4,096, and 16,384 payments, and a
-4,096-payment dependency chain, a 4,096-payment account-policy workload, and a
+4,096-payment dependency chain, a 4,096-payment account-policy workload, a
 4,096-payment reprioritization workload that first queues blocked payments and
-then promotes them. It reports runtime, wall time, process CPU time, bytes
-allocated during each measured batch, post-run heap size, peak RSS,
-gross/netted counts, and cycle time. Each scenario includes a warm-up and
-checks that the final Go and .NET digests agree. Go parser workers are fixed at
-one for the direct runtime comparison; separate conformance checks compare
-worker counts.
+then promotes them, and a 4,096-payment conjunctive-prerequisite graph with
+two parents per dependent followed by EOD cycle resolution. It reports runtime,
+wall time, process CPU time, bytes allocated during each measured batch,
+post-run heap size, peak RSS, gross/netted counts, and cycle time. Each
+scenario includes a warm-up and checks that the final Go and .NET digests agree.
+Go parser workers are fixed at one for the direct runtime comparison; separate
+conformance checks compare worker counts.
 
 The second script posts 1,000 durable commands at concurrency 1 and 16 to each
 service, records client-observed P50/P95/P99 latency and throughput, asserts
@@ -48,8 +51,8 @@ both implementations, though concurrent arrival order is scheduler-dependent;
 the commands commute and the final financial balances are checked.
 
 The raw JSON files record the host and samples. The SVG chart is derived from
-the batch JSON using only the Python standard library. The scripts intentionally do
-not tune runtimes, exclude collection pauses, or draw conclusions about
+the batch JSON using only the Python standard library. The scripts intentionally
+do not tune runtimes, exclude collection pauses, or draw conclusions about
 production deployment. Use them on the same otherwise-idle machine for a
 repeatable comparison. `P95` and `P99` in the batch report use 100 full-run
 repetitions; `P99` is the highest observed sample, not a claim about a stable
@@ -72,7 +75,6 @@ P95, and P99 for every implementation and workload):
 | Gross, 10,000 payments | 1,207,979 | 369,797 | — |
 | Gross, 100,000 payments | 1,291,564 | 321,493 | — |
 | Offsetting ring, 128 payments | 552,955 | 78,410 | 0.007 / 0.062 ms |
-| Offsetting ring, 128 payments | 552,955 | 78,410 | 0.007 / 0.062 ms |
 | Offsetting ring, 4,096 payments | 924,179 | 309,100 | 0.413 / 0.962 ms |
 | Offsetting ring, 16,384 payments | 1,014,742 | 262,074 | 1.862 / 5.931 ms |
 | Dependency chain, 4,096 payments | 854,098 | 306,829 | 0.329 / 0.756 ms |
@@ -83,9 +85,9 @@ was 92.1 MB and 134.8 MB, and process CPU time was 192.2 ms and 311.1 ms,
 respectively. These are whole-process/runtime observations for this exact input;
 they do not establish an inherent language limit.
 
-The durable HTTP run used 1,000 commands per workload and a 114,311-byte
-journal. Request latencies are milliseconds; CPU and RSS are 50 ms process
-samples:
+The baseline durable HTTP run used 1,000 commands per workload and a
+114,311-byte journal. Request latencies are milliseconds; CPU and RSS are
+50 ms process samples:
 
 | Implementation / concurrency | Throughput, commands/s | P50 / P95 / P99 latency | Mean sampled CPU | Peak sampled RSS |
 | --- | ---: | ---: | ---: | ---: |
@@ -100,8 +102,26 @@ short replay interval gives coarse CPU samples. The full CPU, memory, and
 replay samples are in
 [`http-local.json`](../benchmarks/results/http-local.json).
 
-In this run Go led the batch workloads and replay startup, while .NET was
-slightly faster in localhost durable writes. The small set of workloads, host,
+After E3, the same HTTP workload and host were measured again. It used 1,000
+durable commands at concurrency 1 and 16, a 114,311-byte journal, and five
+replay restarts. This captures the completed parser and engine but uses the same
+simple commutative pay workload, not `reprioritize` or `afterAll` commands.
+
+| Implementation / concurrency | Throughput, commands/s | P50 / P95 / P99 latency | Mean sampled CPU | Peak sampled RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Go / 1 | 185 | 5.03 / 7.66 / 11.11 ms | 6.0% | 17.4 MB |
+| .NET / 1 | 197 | 4.98 / 6.61 / 8.95 ms | 29.7% | 86.7 MB |
+| Go / 16 | 245 | 65.89 / 74.93 / 78.22 ms | 8.8% | 18.6 MB |
+| .NET / 16 | 263 | 60.08 / 70.10 / 73.08 ms | 33.0% | 86.2 MB |
+
+Replay startup to `/healthz` was 36.23/39.55/39.55 ms for Go and
+156.42/162.67/162.67 ms for .NET at P50/P95/P99. This benchmark samples CPU and
+RSS every 50 ms and is coarse for startup; its 1,000-request latency percentiles
+are client-observed. Raw samples are in
+[`http-e3-local.json`](../benchmarks/results/http-e3-local.json).
+
+In the baseline run, Go led the batch workloads and replay startup, while .NET
+was slightly faster in localhost durable writes. The small set of workloads, host,
 and runtime startup behavior limit these observations; see the cross-dimension
 discussion in [`language-comparison.md`](language-comparison.md).
 
@@ -128,6 +148,23 @@ for Go and -1.8% to -8.1% for .NET. The runs were not paired, so this cross-run
 difference does not identify a code regression. All samples and host details
 are in [`e2-local.json`](../benchmarks/results/e2-local.json), with the chart at
 [`batch-throughput-e2.svg`](../benchmarks/results/batch-throughput-e2.svg).
+
+E3 adds `multi-prerequisite-4096`: a 4,096-payment DAG whose dependent payments
+each name two earlier IDs in `afterAll`, followed by EOD cycle selection. The
+cycle removes the one-way pending graph, after which EOD rejects the remaining
+payments. The workload processes 4,097 commands; its p50 results were:
+
+| Implementation | Throughput | Elapsed | Cycle time | Allocated bytes | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Go | 724,791 commands/s | 5.65 ms | 0.277 ms | 7.64 MB | 23.09 MB |
+| .NET | 234,579 commands/s | 17.46 ms | 0.457 ms | 20.24 MB | 78.27 MB |
+
+These are whole-process batch measurements for this generated graph. Across
+the eight workloads shared with E2, p50 throughput moved by -13.4% to +0.3%
+for Go and -7.3% to -1.2% for .NET; these were separate runs and do not isolate
+an E3 effect. Raw samples are in
+[`e3-local.json`](../benchmarks/results/e3-local.json), and the chart is in
+[`batch-throughput-e3.svg`](../benchmarks/results/batch-throughput-e3.svg).
 
 ## Limits of interpretation
 

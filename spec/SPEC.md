@@ -1,4 +1,4 @@
-# Tidelock specification, v1
+# Tidelock specification
 
 Tidelock is a real-time gross settlement (RTGS) engine with a liquidity-saving
 mechanism. This document is normative. Both implementations must produce
@@ -51,13 +51,16 @@ configuration aborts the run; it produces no events.
 
 ```json
 {"type":"pay","id":"p1","day":1,"currency":"EUR","from":"A","to":"B","amount":50,"priority":"normal","after":"p0"}
+{"type":"pay","id":"p2","day":1,"currency":"EUR","from":"B","to":"C","amount":20,"priority":"urgent","afterAll":["p0","p1"]}
 {"type":"cancel","target":"p1"}
 {"type":"reprioritize","target":"p1","priority":"urgent"}
 {"type":"eod","day":1}
 ```
 
-For `pay`, `after` is optional and every other field is required. The fields
-shown for `cancel`, `reprioritize`, and `eod` are required for those commands.
+For `pay`, `after` and `afterAll` are optional and mutually exclusive. Every
+other pay field is required. `afterAll` contains 1–16 distinct payment IDs.
+The fields shown for `cancel`, `reprioritize`, and `eod` are required for those
+commands.
 
 ## 3. Validation pipeline
 
@@ -73,7 +76,8 @@ a valid integer equal to 0. A lone surrogate escape is an error. Unknown
 fields, duplicate fields, missing fields, `null`, and wrong types are errors.
 Field names are case-sensitive. Integers must be written as `-?(0|[1-9][0-9]*)`
 (no fraction or exponent) and fit in 64 bits; `day` may be any such integer.
-`id`, `from`, `to`, `after`, and `target` match `[A-Za-z0-9._-]{1,64}`.
+`id`, `from`, `to`, `after`, and `target` match `[A-Za-z0-9._-]{1,64}`;
+every item in `afterAll` follows the same rule.
 `currency` matches `[A-Z]{3}`. `priority` is `urgent` or `normal`. Failure:
 sequencer event `<line>,-,SCHEMA`.
 
@@ -88,10 +92,11 @@ trace, so a corrected command may reuse the same `id`.
 ### Stage 3: idempotency (**REQ-12**, `pay` only)
 
 Payment identifiers are global and permanent. The payload is the tuple
-`(day, currency, from, to, amount, priority, after)`. For a known `id`: an equal
-payload yields `DUPLICATE`; a different one yields `ID_CONFLICT`. Neither changes
-state. Otherwise the `id` and payload are recorded, *even if stage 4 then rejects
-the command*.
+`(day, currency, from, to, amount, priority, after, afterAll)`. `afterAll` is
+canonicalized by sorting its IDs in ordinal byte order before comparison. For a
+known `id`: an equal payload yields `DUPLICATE`; a different one yields
+`ID_CONFLICT`. Neither changes state. Otherwise the `id` and payload are
+recorded, *even if stage 4 then rejects the command*.
 
 ### Stage 4: business rules (**REQ-13**, `pay` only)
 
@@ -115,10 +120,11 @@ In order:
 1. `LIMIT_PAYMENT`: `maxPayment` > 0 and `amount` > `maxPayment`.
 2. `LIMIT_DAILY`: `dailyCap` > 0 and the sender's accepted total today plus
    `amount` exceeds `dailyCap`.
-3. `UNKNOWN_DEPENDENCY`: `after` is set and names no payment previously routed to
-   this partition (a payment never depends on itself or on a later one, so the
-   dependency graph is acyclic by construction).
-4. `DEPENDENCY_FAILED`: the predecessor ended rejected or cancelled.
+3. `UNKNOWN_DEPENDENCY`: `after`, or any member of `afterAll`, names no payment
+   previously routed to this partition. Check all references before checking
+   whether any prerequisite failed. A payment never depends on itself or on a
+   later one, so the dependency graph is acyclic by construction.
+4. `DEPENDENCY_FAILED`: any prerequisite ended rejected or cancelled.
 
 A failure emits `reject,<id>,<CODE>` and is terminal. Otherwise the payment is
 *accepted*: its amount counts against the daily cap. Cancellation or later
@@ -128,8 +134,9 @@ rejection does not give the capacity back.
 
 - **REQ-20** A payment is pending until it reaches exactly one terminal state:
   settled, rejected, or cancelled.
-- **REQ-21** A pending payment whose predecessor is unsettled is *held*.
-  Otherwise it is *queued* in its sender's queue.
+- **REQ-21** A pending payment is *held* until all of its prerequisites settle.
+  With no prerequisites, or after all have settled, it is *queued* in its
+  sender's queue.
 - **REQ-22** Queue order is: `urgent` before `normal`, then arrival order in the
   partition. A released payment keeps its original arrival position.
 - **REQ-23** A queued payment is *affordable* when
@@ -139,9 +146,10 @@ rejection does not give the capacity back.
 ### 4.1 Settling one payment
 
 `settle(x)` moves the amount, removes `x` from its queue, and emits its settle
-event. It then marks the receiver *dirty*. Then, for each held payment that
-depends directly on `x`, in arrival order: it joins its sender's queue, emits
-`release,<id>`, and marks that sender dirty.
+event. It then marks the receiver *dirty*. For each held payment that depends
+directly on `x`, in arrival order, mark this prerequisite satisfied. Only when
+all prerequisites have settled does the payment join its sender's queue, emit
+`release,<id>`, and mark that sender dirty.
 
 The dirty set is a FIFO work list without duplicates: marking a participant that
 is already listed does nothing; a participant leaves the list when taken.
@@ -159,17 +167,18 @@ Settlements by drain emit `settle,<id>,gross`.
 
 ### 4.3 Arrival
 
-An accepted payment with an unsettled predecessor emits `hold,<id>`. Otherwise it
-joins its queue. If it is eligible (`fifo`: it is the head; `bypass`: always) and
-affordable, it is settled and the dirty list is drained. Otherwise it emits
+An accepted payment with any unsettled prerequisite emits `hold,<id>`. Otherwise
+it joins its queue. If it is eligible (`fifo`: it is the head; `bypass`: always)
+and affordable, it is settled and the dirty list is drained. Otherwise it emits
 `queue,<id>`.
 
 ### 4.4 Cancellation (**REQ-25**)
 
 If the routed target is pending it is removed and emits `cancel,<id>`. All its
-direct and indirect dependents emit `reject,<id>,DEPENDENCY_FAILED` in arrival
-order. The target's sender is marked dirty and the list is drained. If the target
-is terminal, the partition emits `noop,<id>`.
+direct and indirect dependents emit `reject,<id>,DEPENDENCY_FAILED` once in
+arrival order, even when reachable through multiple prerequisite paths. The
+target's sender is marked dirty and the list is drained. If the target is
+terminal, the partition emits `noop,<id>`.
 
 ### 4.5 Reprioritization
 
@@ -205,7 +214,9 @@ normal payment from `p` and `net(p) < balance(p)`, otherwise 0.
 While any participant is infeasible: take the infeasible participant with the
 smallest identifier (ordinal byte order); remove from `S` its last outgoing
 payment in queue order (REQ-22, held payments included); then remove every
-payment in `S` that directly or indirectly depends on a removed one.
+payment in `S` that directly or indirectly depends on a removed one. A payment
+can remain in the selected set only if every one of its unsettled prerequisites
+also remains in the set.
 
 The result is closed under dependencies and leaves every account feasible.
 Under `fifo`, direct tail removals preserve queue prefixes, but dependency

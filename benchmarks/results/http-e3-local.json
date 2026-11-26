@@ -1,0 +1,194 @@
+{
+  "measured_at_utc": "2026-11-26T17:52:46.590742+00:00",
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "processor": "arm"
+  },
+  "method": {
+    "commands_per_write_scenario": 1000,
+    "concurrency_levels": [
+      1,
+      16
+    ],
+    "replay_restarts": 5,
+    "request": "one durable POST /v1/commands per payment; each implementation gets the same command set",
+    "latency": "client-observed wall-clock request duration; nearest-rank P50/P95/P99",
+    "cpu_memory": "ps process snapshots every 50 ms; mean sampled CPU and peak sampled RSS, not allocation counters",
+    "replay": "process start until /healthz succeeds with the existing journal; five restarts",
+    "limitation": "Concurrent arrival order is scheduler-dependent; the workload is commutative and final balances are asserted."
+  },
+  "implementations": {
+    "go": {
+      "writes": [
+        {
+          "concurrency": 1,
+          "commands": 1000,
+          "startup_to_healthz_ns": 698678625,
+          "elapsed_ns": 5414785000,
+          "throughput_commands_per_second": 184.67953944616454,
+          "latency": {
+            "p50_ns": 5027500,
+            "p95_ns": 7661458,
+            "p99_ns": 11107875
+          },
+          "resources": {
+            "samples": 99,
+            "mean_cpu_percent": 5.992929292929292,
+            "peak_sampled_rss_bytes": 17399808,
+            "sampling_interval_ms": 50
+          },
+          "journal_bytes": 114311,
+          "digest": "f7f59a9956b794a15f2e49940a09986fca089e09115dd65fa078357ede1b6838"
+        },
+        {
+          "concurrency": 16,
+          "commands": 1000,
+          "startup_to_healthz_ns": 41965459,
+          "elapsed_ns": 4080859833,
+          "throughput_commands_per_second": 245.04639730908394,
+          "latency": {
+            "p50_ns": 65891084,
+            "p95_ns": 74927750,
+            "p99_ns": 78217542
+          },
+          "resources": {
+            "samples": 67,
+            "mean_cpu_percent": 8.785074626865672,
+            "peak_sampled_rss_bytes": 18595840,
+            "sampling_interval_ms": 50
+          },
+          "journal_bytes": 114311,
+          "digest": "31825414b6f6fd6c956f215dcebfc7dd03ab4d3ccfc18dfc46ebb9221870a8bd"
+        }
+      ],
+      "replay": {
+        "restarts": 5,
+        "journal_bytes": 114311,
+        "startup_to_healthz_ns": {
+          "p50_ns": 36228458,
+          "p95_ns": 39554958,
+          "p99_ns": 39554958
+        },
+        "resources": [
+          {
+            "samples": 3,
+            "mean_cpu_percent": 0.0,
+            "peak_sampled_rss_bytes": 13320192,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 3,
+            "mean_cpu_percent": 2.2666666666666666,
+            "peak_sampled_rss_bytes": 13271040,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 3,
+            "mean_cpu_percent": 0.0,
+            "peak_sampled_rss_bytes": 13271040,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 3,
+            "mean_cpu_percent": 0.0,
+            "peak_sampled_rss_bytes": 13254656,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 3,
+            "mean_cpu_percent": 1.8,
+            "peak_sampled_rss_bytes": 13320192,
+            "sampling_interval_ms": 50
+          }
+        ],
+        "digest": "31825414b6f6fd6c956f215dcebfc7dd03ab4d3ccfc18dfc46ebb9221870a8bd"
+      }
+    },
+    "dotnet": {
+      "writes": [
+        {
+          "concurrency": 1,
+          "commands": 1000,
+          "startup_to_healthz_ns": 159221500,
+          "elapsed_ns": 5075663375,
+          "throughput_commands_per_second": 197.01858183217283,
+          "latency": {
+            "p50_ns": 4977125,
+            "p95_ns": 6613958,
+            "p99_ns": 8954458
+          },
+          "resources": {
+            "samples": 89,
+            "mean_cpu_percent": 29.708988764044953,
+            "peak_sampled_rss_bytes": 86654976,
+            "sampling_interval_ms": 50
+          },
+          "journal_bytes": 114311,
+          "digest": "f7f59a9956b794a15f2e49940a09986fca089e09115dd65fa078357ede1b6838"
+        },
+        {
+          "concurrency": 16,
+          "commands": 1000,
+          "startup_to_healthz_ns": 150360791,
+          "elapsed_ns": 3805514291,
+          "throughput_commands_per_second": 262.7765719774037,
+          "latency": {
+            "p50_ns": 60081500,
+            "p95_ns": 70096709,
+            "p99_ns": 73077000
+          },
+          "resources": {
+            "samples": 68,
+            "mean_cpu_percent": 32.97058823529413,
+            "peak_sampled_rss_bytes": 86245376,
+            "sampling_interval_ms": 50
+          },
+          "journal_bytes": 114311,
+          "digest": "eda8aa768413e43aeba76a7f86d7d4e4bef3fef59d6d86e407fb89a99a0fc0ad"
+        }
+      ],
+      "replay": {
+        "restarts": 5,
+        "journal_bytes": 114311,
+        "startup_to_healthz_ns": {
+          "p50_ns": 156419916,
+          "p95_ns": 162667833,
+          "p99_ns": 162667833
+        },
+        "resources": [
+          {
+            "samples": 5,
+            "mean_cpu_percent": 14.160000000000002,
+            "peak_sampled_rss_bytes": 67420160,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 5,
+            "mean_cpu_percent": 18.04,
+            "peak_sampled_rss_bytes": 67256320,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 5,
+            "mean_cpu_percent": 16.439999999999998,
+            "peak_sampled_rss_bytes": 67420160,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 5,
+            "mean_cpu_percent": 13.319999999999999,
+            "peak_sampled_rss_bytes": 67354624,
+            "sampling_interval_ms": 50
+          },
+          {
+            "samples": 5,
+            "mean_cpu_percent": 16.439999999999998,
+            "peak_sampled_rss_bytes": 67420160,
+            "sampling_interval_ms": 50
+          }
+        ],
+        "digest": "eda8aa768413e43aeba76a7f86d7d4e4bef3fef59d6d86e407fb89a99a0fc0ad"
+      }
+    }
+  }
+}

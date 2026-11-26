@@ -1,0 +1,17 @@
+# sequencer
+# EUR
+queue,p0
+queue,p1
+hold,p2
+hold,p3
+hold,p4
+cancel,p0
+reject,p2,DEPENDENCY_FAILED
+reject,p3,DEPENDENCY_FAILED
+reject,p4,DEPENDENCY_FAILED
+# balances
+EUR,A,0
+EUR,B,0
+EUR,C,0
+EUR,D,0
+EUR,E,0

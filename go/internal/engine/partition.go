@@ -27,13 +27,14 @@ func (s Status) pending() bool { return s == Queued || s == Held }
 const normalBit = uint64(1) << 62
 
 type payment struct {
-	id       string
-	seq      uint64 // arrival position within the partition, from 1
-	amount   int64
-	from, to int32
-	urgent   bool
-	status   Status
-	reason   Code
+	id                     string
+	seq                    uint64 // arrival position within the partition, from 1
+	amount                 int64
+	from, to               int32
+	urgent                 bool
+	status                 Status
+	reason                 Code
+	remainingPrerequisites int
 	// removed holds the number of the last cycle that excluded this payment.
 	removed uint64
 	// waiting lists the held payments that depend directly on this one, in arrival order.
@@ -171,7 +172,7 @@ func (p *Partition) reprioritize(id string, urgent bool) {
 }
 
 // admit is stage 5 (REQ-14).
-func (p *Partition) admit(op *Op, from *account, pred *payment) Code {
+func (p *Partition) admit(op *Op, from *account, predecessors []*payment) Code {
 	switch {
 	case p.pendingCount >= p.cfg.MaxPending:
 		return CodePartitionFull
@@ -179,23 +180,32 @@ func (p *Partition) admit(op *Op, from *account, pred *payment) Code {
 		return CodeLimitPayment
 	case from.cfg.DailyCap > 0 && op.Amount > from.cfg.DailyCap-from.sentToday:
 		return CodeLimitDaily
-	case op.After != "" && pred == nil:
-		return CodeUnknownDependency
-	case pred != nil && (pred.status == Rejected || pred.status == Cancelled):
-		return CodeDependencyFailed
+	}
+	for _, predecessor := range predecessors {
+		if predecessor == nil {
+			return CodeUnknownDependency
+		}
+	}
+	for _, predecessor := range predecessors {
+		if predecessor.status == Rejected || predecessor.status == Cancelled {
+			return CodeDependencyFailed
+		}
 	}
 	return codeNone
 }
 
 func (p *Partition) submit(op *Op) {
 	from := &p.accounts[op.From]
-	var pred *payment
+	var predecessors []*payment
 	if op.After != "" {
-		pred = p.routed[op.After]
+		predecessors = append(predecessors, p.routed[op.After])
+	}
+	for _, id := range op.AfterAll {
+		predecessors = append(predecessors, p.routed[id])
 	}
 	p.seq++
 	x := &payment{id: op.ID, seq: p.seq, amount: op.Amount, from: op.From, to: op.To, urgent: op.Urgent}
-	code := p.admit(op, from, pred)
+	code := p.admit(op, from, predecessors)
 	p.routed[x.id] = x
 	if code != codeNone {
 		p.reject(x, code)
@@ -205,10 +215,15 @@ func (p *Partition) submit(op *Op) {
 		from.sentToday += x.amount
 	}
 	p.track(x)
-
-	if pred != nil && pred.status.pending() {
+	for _, predecessor := range predecessors {
+		if !predecessor.status.pending() {
+			continue
+		}
+		x.remainingPrerequisites++
+		predecessor.waiting = append(predecessor.waiting, x)
+	}
+	if x.remainingPrerequisites > 0 {
 		x.status = Held
-		pred.waiting = append(pred.waiting, x)
 		p.out.begin("hold").str(x.id).end()
 	} else {
 		from.queue.insert(x)
@@ -290,6 +305,10 @@ func (p *Partition) markDirty(i int32) {
 func (p *Partition) release(settled *payment) {
 	for _, d := range settled.waiting {
 		if d.status != Held {
+			continue
+		}
+		d.remainingPrerequisites--
+		if d.remainingPrerequisites > 0 {
 			continue
 		}
 		d.status = Queued
@@ -378,6 +397,7 @@ func (p *Partition) failDependents(root *payment) {
 		stack = stack[:len(stack)-1]
 		for _, d := range x.waiting {
 			if d.status == Held {
+				d.status = Rejected
 				failed = append(failed, d)
 				stack = append(stack, d)
 			}

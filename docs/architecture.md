@@ -34,7 +34,7 @@ counts.
 
 ```mermaid
 flowchart TD
-    A[Validate payment and route] --> B{Predecessor settled?}
+    A[Validate payment and route] --> B{All prerequisites settled?}
     B -->|No| H[Hold payment]
     B -->|Yes| Q[Insert into sender queue]
     Q --> C{Eligible and affordable?}
@@ -52,6 +52,11 @@ For a payment of amount `x` sent by account `a`, gross eligibility is
 `balance(a) - x >= -creditLine(a) + reserve(a)`. A normal payment uses the
 account's urgent reserve; an urgent payment does not. Accepted amounts count
 toward a sender's daily cap even if later cancelled or rejected.
+
+`afterAll` adds conjunctive prerequisites to the existing single `after` form.
+A dependent stays held until every prerequisite settles. Gridlock selection can
+include a held dependent in a cycle only when all its unsettled prerequisites
+remain selected.
 
 A `reprioritize` command changes only the effective priority of a pending
 payment. Queued payments are removed and reinserted into the queue and pending

@@ -171,7 +171,8 @@ public sealed class SettlementEngine
 }
 
 internal readonly record struct Operation(CommandKind Kind, string Id = "", string After = "",
-    int From = -1, int To = -1, long Amount = 0, bool Urgent = false, long Day = 0);
+    int From = -1, int To = -1, long Amount = 0, bool Urgent = false, long Day = 0,
+    string[]? AfterAll = null);
 
 internal readonly record struct Route(int Currency, Operation Operation);
 
@@ -234,7 +235,8 @@ internal sealed class Sequencer(Config config, CanonicalStream output)
             return new Route(NoRoute, default);
         }
         return new Route(command.Currency, new Operation(CommandKind.Pay, command.Id,
-            command.After, command.From, command.To, command.Amount, command.Urgent));
+            command.After, command.From, command.To, command.Amount, command.Urgent,
+            AfterAll: command.AfterAll));
     }
 
     private string BusinessRules(Payload payload)
@@ -312,8 +314,13 @@ internal sealed class Partition
     private void Submit(Operation operation)
     {
         var from = Accounts[operation.From];
-        Payment? predecessor = null;
-        if (operation.After.Length > 0) Routed.TryGetValue(operation.After, out predecessor);
+        var predecessors = operation.AfterAll is { Length: > 0 }
+            ? new Payment?[operation.AfterAll.Length]
+            : operation.After.Length > 0 ? new Payment?[1] : System.Array.Empty<Payment?>();
+        if (operation.After.Length > 0) Routed.TryGetValue(operation.After, out predecessors[0]);
+        else if (operation.AfterAll is { Length: > 0 })
+            for (var i = 0; i < operation.AfterAll.Length; i++)
+                Routed.TryGetValue(operation.AfterAll[i], out predecessors[i]);
         var payment = new Payment
         {
             Id = operation.Id,
@@ -324,7 +331,7 @@ internal sealed class Partition
             Urgent = operation.Urgent
         };
         Routed.Add(payment.Id, payment);
-        var reject = Admission(operation, from, predecessor);
+        var reject = Admission(operation, from, predecessors);
         if (reject.Length > 0)
         {
             RejectAndEmit(payment, reject);
@@ -332,10 +339,15 @@ internal sealed class Partition
         }
         if (from.Config.DailyCap > 0) from.SentToday += payment.Amount;
         Track(payment);
-        if (predecessor is { IsPending: true })
+        foreach (var predecessor in predecessors)
+        {
+            if (predecessor is not { IsPending: true }) continue;
+            payment.RemainingPrerequisites++;
+            predecessor.Waiting.Add(payment);
+        }
+        if (payment.RemainingPrerequisites > 0)
         {
             payment.Status = PaymentStatus.Held;
-            predecessor.Waiting.Add(payment);
             Output.Emit($"hold,{payment.Id}");
         }
         else
@@ -356,13 +368,14 @@ internal sealed class Partition
         }
     }
 
-    private string Admission(Operation operation, LedgerAccount from, Payment? predecessor)
+    private string Admission(Operation operation, LedgerAccount from, Payment?[] predecessors)
     {
         if (_pendingCount >= _config.MaxPending) return "PARTITION_FULL";
         if (from.Config.MaxPayment > 0 && operation.Amount > from.Config.MaxPayment) return "LIMIT_PAYMENT";
         if (from.Config.DailyCap > 0 && operation.Amount > from.Config.DailyCap - from.SentToday) return "LIMIT_DAILY";
-        if (operation.After.Length > 0 && predecessor is null) return "UNKNOWN_DEPENDENCY";
-        if (predecessor is { Status: PaymentStatus.Rejected or PaymentStatus.Cancelled }) return "DEPENDENCY_FAILED";
+        if (predecessors.Any(predecessor => predecessor is null)) return "UNKNOWN_DEPENDENCY";
+        if (predecessors.Any(predecessor => predecessor!.Status is PaymentStatus.Rejected or PaymentStatus.Cancelled))
+            return "DEPENDENCY_FAILED";
         return "";
     }
 
@@ -424,6 +437,8 @@ internal sealed class Partition
         foreach (var dependent in settled.Waiting)
         {
             if (dependent.Status != PaymentStatus.Held) continue;
+            dependent.RemainingPrerequisites--;
+            if (dependent.RemainingPrerequisites > 0) continue;
             dependent.Status = PaymentStatus.Queued;
             Accounts[dependent.From].Queue.Insert(dependent);
             Output.Emit($"release,{dependent.Id}");
@@ -532,6 +547,7 @@ internal sealed class Partition
             foreach (var dependent in current.Waiting)
             {
                 if (dependent.Status != PaymentStatus.Held) continue;
+                dependent.Status = PaymentStatus.Rejected;
                 failed.Add(dependent);
                 stack.Push(dependent);
             }

@@ -89,6 +89,33 @@ public sealed class ConformanceTests
     }
 
     [Fact]
+    public void AfterAllRejectsInvalidPrerequisiteLists()
+    {
+        var malformed = new[]
+        {
+            "[]", "[\"p0\",\"p0\"]", "[null]", "[\"bad id\"]"
+        };
+        var commands = malformed.Select(value =>
+            "{\"type\":\"pay\",\"id\":\"x\",\"day\":1,\"currency\":\"EUR\",\"from\":\"A\",\"to\":\"B\",\"amount\":1,\"priority\":\"normal\",\"afterAll\":" + value + "}")
+            .Append("{\"type\":\"pay\",\"id\":\"x\",\"day\":1,\"currency\":\"EUR\",\"from\":\"A\",\"to\":\"B\",\"amount\":1,\"priority\":\"normal\",\"after\":\"p0\",\"afterAll\":[\"p1\"]}")
+            .ToList();
+        var seventeen = string.Join(',', Enumerable.Range(0, 17).Select(index => $"\"p{index}\""));
+        commands.Add("{\"type\":\"pay\",\"id\":\"x\",\"day\":1,\"currency\":\"EUR\",\"from\":\"A\",\"to\":\"B\",\"amount\":1,\"priority\":\"normal\",\"afterAll\":[" + seventeen + "]}");
+        foreach (var command in commands)
+        {
+            var config = Config.Parse(Encoding.UTF8.GetBytes(TestConfig("fifo", 0, 100)));
+            var engine = new SettlementEngine(config, keepDump: true);
+            engine.Process(2, Encoding.UTF8.GetBytes(command));
+            Assert.Contains("2,-,SCHEMA\n", Encoding.UTF8.GetString(engine.Dump()));
+        }
+        var sixteen = string.Join(',', Enumerable.Range(0, 16).Select(index => $"\"p{index}\""));
+        var validAtLimit = "{\"type\":\"pay\",\"id\":\"x\",\"day\":1,\"currency\":\"EUR\",\"from\":\"A\",\"to\":\"B\",\"amount\":1,\"priority\":\"normal\",\"afterAll\":[" + sixteen + "]}";
+        var atLimitEngine = new SettlementEngine(Config.Parse(Encoding.UTF8.GetBytes(TestConfig("fifo", 0, 100))), keepDump: true);
+        atLimitEngine.Process(2, Encoding.UTF8.GetBytes(validAtLimit));
+        Assert.Contains("reject,x,UNKNOWN_DEPENDENCY\n", Encoding.UTF8.GetString(atLimitEngine.Dump()));
+    }
+
+    [Fact]
     public void BatchRunnerSkipsBlankLinesBeyondTheCommandLimit()
     {
         var input = TestConfig("fifo", 0, 100) + "\n" + new string(' ', Limits.MaxLineBytes + 100) +
@@ -148,11 +175,27 @@ public sealed class ConformanceTests
             var from = random.Next(participants.Length);
             var to = (from + 1 + random.Next(participants.Length - 1)) % participants.Length;
             var id = $"r-{i}";
-            var after = prior.Count > 0 && random.Next(4) == 0 ? $",\"after\":\"{prior[random.Next(prior.Count)]}\"" : "";
+            var after = "";
+            var dependencyMode = random.Next(4);
+            if (prior.Count > 0 && dependencyMode == 0)
+                after = $",\"after\":\"{prior[random.Next(prior.Count)]}\"";
+            else if (prior.Count > 1 && dependencyMode == 1)
+            {
+                var first = random.Next(prior.Count);
+                var second = random.Next(prior.Count - 1);
+                if (second >= first) second++;
+                after = $",\"afterAll\":[\"{prior[first]}\",\"{prior[second]}\"]";
+            }
             var priority = random.Next(2) == 0 ? "normal" : "urgent";
             var command = FormattableString.Invariant($"{{\"type\":\"pay\",\"id\":\"{id}\",\"day\":{day},\"currency\":\"EUR\",\"from\":\"{participants[from]}\",\"to\":\"{participants[to]}\",\"amount\":{1 + random.Next(200)},\"priority\":\"{priority}\"{after}}}");
             engine.Process(++line, Encoding.UTF8.GetBytes(command));
             prior.Add(id);
+            if (random.Next(6) == 0)
+            {
+                var target = prior[random.Next(prior.Count)];
+                var reprioritized = random.Next(2) == 0 ? "normal" : "urgent";
+                engine.Process(++line, Encoding.UTF8.GetBytes($"{{\"type\":\"reprioritize\",\"target\":\"{target}\",\"priority\":\"{reprioritized}\"}}"));
+            }
             if (random.Next(8) == 0)
             {
                 var target = prior[random.Next(prior.Count)];

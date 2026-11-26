@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure durable HTTP command latency and journal replay for both servers."""
 
+import argparse
 import concurrent.futures
 import json
 import math
@@ -186,6 +187,9 @@ def measure_replay(command, journal, repeats):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=ROOT / "benchmarks/results/http-local.json")
+    args = parser.parse_args()
     count = 1000
     concurrency_levels = (1, 16)
     replay_repeats = 5
@@ -235,7 +239,7 @@ def main():
                 raise AssertionError(f"{name} digest changed after journal replay")
             output["implementations"][name] = {"writes": measurements, "replay": replay}
 
-    out_path = ROOT / "benchmarks/results/http-local.json"
+    out_path = args.output
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote raw measurements to {out_path}")

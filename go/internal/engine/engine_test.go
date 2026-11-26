@@ -87,6 +87,41 @@ func TestReprioritizeCommandSchema(t *testing.T) {
 	}
 }
 
+func TestAfterAllValidationAndCanonicalIdempotencyPayload(t *testing.T) {
+	p := NewParser(testConfig(t, "fifo", 0))
+	prefix := `{"type":"pay","id":"p","day":1,"currency":"EUR","from":"A","to":"B","amount":1,"priority":"normal"`
+	first := p.Parse([]byte(prefix + `,"afterAll":["p2","p1"]}`))
+	second := p.Parse([]byte(prefix + `,"afterAll":["p1","p2"]}`))
+	if first.Kind != Pay || second.Kind != Pay || first.Payload != second.Payload ||
+		first.Payload.AfterAll != "p1,p2" || first.AfterAll[0] != "p1" || first.AfterAll[1] != "p2" {
+		t.Fatalf("afterAll was not canonicalized: first=%+v second=%+v", first, second)
+	}
+	sixteen := make([]string, 16)
+	for i := range sixteen {
+		sixteen[i] = fmt.Sprintf(`"p%d"`, i)
+	}
+	if got := p.Parse([]byte(prefix + `,"afterAll":[` + strings.Join(sixteen, ",") + `]}`)); got.Kind != Pay || len(got.AfterAll) != 16 {
+		t.Fatalf("16 prerequisites parsed as %+v", got)
+	}
+	invalid := []string{
+		prefix + `,"afterAll":[]}`,
+		prefix + `,"afterAll":["p1","p1"]}`,
+		prefix + `,"afterAll":[null]}`,
+		prefix + `,"afterAll":["bad id"]}`,
+		prefix + `,"after":"p0","afterAll":["p1"]}`,
+	}
+	tooMany := make([]string, 17)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf(`"p%d"`, i)
+	}
+	invalid = append(invalid, prefix+`,"afterAll":[`+strings.Join(tooMany, ",")+`]}`)
+	for _, line := range invalid {
+		if got := p.Parse([]byte(line)); got.Kind != Invalid {
+			t.Errorf("invalid afterAll parsed as %+v: %s", got, line)
+		}
+	}
+}
+
 func TestReprioritizeReindexesWithoutChangingArrivalOrder(t *testing.T) {
 	e := New(testConfig(t, "fifo", 0), Options{})
 	e.Process(2, []byte(`{"type":"pay","id":"p","day":1,"currency":"EUR","from":"A","to":"B","amount":151,"priority":"normal"}`))
@@ -172,6 +207,14 @@ func runRandomScenario(t *testing.T, cfg *Config, seed uint64) []byte {
 	check := func() {
 		t.Helper()
 		var sum int64
+		waiting := make(map[*payment]int)
+		for _, predecessor := range e.Partitions[0].routed {
+			for _, dependent := range predecessor.waiting {
+				if dependent.status == Held {
+					waiting[dependent]++
+				}
+			}
+		}
 		for i := range e.Partitions[0].accounts {
 			a := &e.Partitions[0].accounts[i]
 			sum += a.balance
@@ -197,6 +240,18 @@ func runRandomScenario(t *testing.T, cfg *Config, seed uint64) []byte {
 		if countPending(e.Partitions[0]) != e.Partitions[0].pendingCount {
 			t.Fatalf("seed %d: pending linked list and count differ", seed)
 		}
+		for _, x := range e.Partitions[0].routed {
+			switch x.status {
+			case Held:
+				if x.remainingPrerequisites == 0 || waiting[x] != x.remainingPrerequisites {
+					t.Fatalf("seed %d: %s has %d remaining prerequisites and %d wait links", seed, x.id, x.remainingPrerequisites, waiting[x])
+				}
+			case Queued:
+				if x.remainingPrerequisites != 0 || waiting[x] != 0 {
+					t.Fatalf("seed %d: queued %s still has prerequisite links", seed, x.id)
+				}
+			}
+		}
 	}
 	for i := range 250 {
 		if i > 0 && i%70 == 0 {
@@ -210,10 +265,22 @@ func runRandomScenario(t *testing.T, cfg *Config, seed uint64) []byte {
 		line := fmt.Sprintf(`{"type":"pay","id":%q,"day":%d,"currency":"EUR","from":%q,"to":%q,"amount":%d,"priority":%q`, id, day, participants[from], participants[to], 1+rng.IntN(200), []string{"normal", "urgent"}[rng.IntN(2)])
 		if len(prior) > 0 && rng.IntN(4) == 0 {
 			line += fmt.Sprintf(`,"after":%q`, prior[rng.IntN(len(prior))])
+		} else if len(prior) > 1 && rng.IntN(4) == 0 {
+			first := rng.IntN(len(prior))
+			second := rng.IntN(len(prior) - 1)
+			if second >= first {
+				second++
+			}
+			line += fmt.Sprintf(`,"afterAll":[%q,%q]`, prior[first], prior[second])
 		}
 		line += `}`
 		e.Process(int64(i+2), []byte(line))
 		prior = append(prior, id)
+		if rng.IntN(6) == 0 {
+			target := prior[rng.IntN(len(prior))]
+			priority := []string{"normal", "urgent"}[rng.IntN(2)]
+			e.Process(int64(i+3000), []byte(fmt.Sprintf(`{"type":"reprioritize","target":%q,"priority":%q}`, target, priority)))
+		}
 		if len(prior) > 0 && rng.IntN(8) == 0 {
 			target := prior[rng.IntN(len(prior))]
 			e.Process(int64(i+1000), []byte(fmt.Sprintf(`{"type":"cancel","target":%q}`, target)))

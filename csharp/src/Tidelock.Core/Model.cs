@@ -197,15 +197,16 @@ public sealed class Config
 internal enum CommandKind : byte { Invalid, Pay, Cancel, Reprioritize, EndOfDay }
 
 internal sealed record Payload(long Day, string Currency, string From, string To,
-    long Amount, bool Urgent, string After);
+    long Amount, bool Urgent, string After, string AfterAll);
 
 internal sealed class Command
 {
     public CommandKind Kind { get; init; }
     public string Id { get; init; } = "";
     public long Day { get; init; }
-    public Payload Payload { get; init; } = new(0, "", "", "", 0, false, "");
+    public Payload Payload { get; init; } = new(0, "", "", "", 0, false, "", "");
     public string After { get; init; } = "";
+    public string[] AfterAll { get; init; } = [];
     public long Amount { get; init; }
     public bool Urgent { get; init; }
     public int Currency { get; init; } = -1;

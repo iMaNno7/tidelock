@@ -1,0 +1,9 @@
+{"type":"config","queuePolicy":"fifo","cycleEvery":0,"maxAmount":1000000000000,"maxPending":1000000,"currencies":["EUR"],"participants":[{"id":"A","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":5,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"B","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":5,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"C","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"D","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"R","active":true,"accounts":[{"currency":"EUR","balance":6,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"S","active":true,"accounts":[{"currency":"EUR","balance":6,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]}]}
+{"type":"pay","id":"p0","day":1,"currency":"EUR","from":"A","to":"C","amount":6,"priority":"normal"}
+{"type":"pay","id":"p1","day":1,"currency":"EUR","from":"B","to":"C","amount":6,"priority":"normal"}
+{"type":"pay","id":"p2","day":1,"currency":"EUR","from":"C","to":"D","amount":12,"priority":"normal","afterAll":["p1","p0"]}
+{"type":"pay","id":"p2","day":1,"currency":"EUR","from":"C","to":"D","amount":12,"priority":"normal","afterAll":["p0","p1"]}
+{"type":"pay","id":"bad","day":1,"currency":"EUR","from":"A","to":"D","amount":1,"priority":"normal","afterAll":["missing"]}
+{"type":"pay","id":"bad-child","day":1,"currency":"EUR","from":"A","to":"D","amount":1,"priority":"normal","afterAll":["bad","missing2"]}
+{"type":"pay","id":"p3","day":1,"currency":"EUR","from":"R","to":"A","amount":6,"priority":"urgent"}
+{"type":"pay","id":"p4","day":1,"currency":"EUR","from":"S","to":"B","amount":6,"priority":"urgent"}

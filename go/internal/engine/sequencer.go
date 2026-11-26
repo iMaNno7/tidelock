@@ -20,6 +20,7 @@ type Op struct {
 	Kind     Kind
 	ID       string
 	After    string
+	AfterAll []string
 	From, To int32
 	Amount   int64
 	Urgent   bool
@@ -104,7 +105,7 @@ func (s *Sequencer) admitPay(line int64, c *Command) Route {
 		return none
 	}
 	return Route{Currency: c.currency, Op: Op{
-		Kind: Pay, ID: c.ID, After: c.Payload.After, From: c.from, To: c.to,
+		Kind: Pay, ID: c.ID, After: c.Payload.After, AfterAll: c.AfterAll, From: c.from, To: c.to,
 		Amount: c.Payload.Amount, Urgent: c.Payload.Urgent,
 	}}
 }

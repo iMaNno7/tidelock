@@ -122,3 +122,46 @@ urgency property settable. The implementation shape is close, with no new
 public extension point or broad refactor. See the raw
 [`E2 samples`](../benchmarks/results/e2-local.json) and
 [`E2 throughput chart`](../benchmarks/results/batch-throughput-e2.svg).
+
+## E3 results: conjunctive prerequisites
+
+Both implementations keep the existing waiter lists. Each accepted payment
+counts its unsettled prerequisites and is added to those prerequisites' waiter
+lists. A settlement decrements the count; only the transition to zero releases
+the child. Admission checks every reference for unknown/cross-partition IDs
+before checking failed predecessors. Failure traversal marks each held child
+when first discovered and sorts the unique failures by arrival before emitting
+them. Cycle selection continues to follow waiter edges, while its per-cycle
+marker deduplicates descendants reached from multiple parents.
+
+- Production diff: 7 files, 144 added and 44 removed lines
+  (`git diff --numstat`).
+- Test source diff: 2 files, 111 added and 1 removed line; fixtures 18–20 add
+  71 independently derived input and expected-output lines.
+- Components changed: Go JSON parsing, command routing, partition dependency
+  bookkeeping, and invariant tests; C# parser, command/payload model, payment
+  state, partition dependency bookkeeping, and tests. No generic graph service
+  or new persistence record type was added.
+- Validation: 54 Go tests under the race detector, Go vet, 31 .NET tests, all
+  20 fixtures across Go worker counts 1 and 4 and .NET, and cross-language
+  journal recovery containing both `reprioritize` and `afterAll` commands.
+- The 4,096-payment graph benchmark gives each dependent two prior parents and
+  ends with EOD cycle resolution. P50 throughput was 724,791 commands/s in Go
+  and 234,579 in .NET. P50 cycle time was 0.277 ms and 0.457 ms; allocations
+  were 7.64 MB and 20.24 MB, with peak RSS of 23.09 MB and 78.27 MB. All inputs
+  and resulting digests matched.
+- Across eight workloads shared with E2, p50 throughput moved by -13.4% to
+  +0.3% for Go and -7.3% to -1.2% for .NET. The 13.4% Go change was the small
+  128-payment ring; these were independent runs, not paired experiments, so
+  they cannot attribute a performance change to E3.
+
+The main added complexity is shared dependency ownership: one held child can
+appear in several waiter lists. Both implementations use a remaining-prerequisite
+count for release and mark a child on first discovery to avoid double rejection.
+Go stores the parser result as a string slice; C# stores a string array. For
+payload idempotency both normalize the IDs to an ordinally sorted scalar key,
+avoiding reference-based collection equality. The same behavior requires
+similar state and tests in both languages; this extension does not establish a
+general codebase-scalability winner. See the raw
+[`E3 samples`](../benchmarks/results/e3-local.json) and
+[`E3 throughput chart`](../benchmarks/results/batch-throughput-e3.svg).

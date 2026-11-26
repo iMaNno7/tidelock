@@ -116,7 +116,9 @@ def main():
             request(go_url + "/v1/commands", "POST",
                     '{"type":"reprioritize","target":"p1","priority":"urgent"}')
             request(go_url + "/v1/commands", "POST",
-                    '{"type":"pay","id":"p2","day":1,"currency":"EUR","from":"B","to":"A","amount":10,"priority":"normal"}')
+                    '{"type":"pay","id":"p2","day":1,"currency":"EUR","from":"B","to":"A","amount":30,"priority":"normal"}')
+            request(go_url + "/v1/commands", "POST",
+                    '{"type":"pay","id":"p3","day":1,"currency":"EUR","from":"A","to":"B","amount":5,"priority":"normal","afterAll":["p2","p1"]}')
             go_digest = request(go_url + "/v1/digest")
         finally:
             stop(go_server)
@@ -135,7 +137,7 @@ def main():
             if replayed != go_digest:
                 raise AssertionError(f".NET replay differs from Go: {replayed} != {go_digest}")
             request(dotnet_url + "/v1/commands", "POST",
-                    '{"type":"pay","id":"p3","day":1,"currency":"EUR","from":"A","to":"B","amount":5,"priority":"normal"}')
+                    '{"type":"pay","id":"p4","day":1,"currency":"EUR","from":"A","to":"B","amount":5,"priority":"normal"}')
             dotnet_digest = request(dotnet_url + "/v1/digest")
         finally:
             stop(dotnet_server, graceful=True)

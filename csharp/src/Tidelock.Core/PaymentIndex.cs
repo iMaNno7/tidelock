@@ -16,6 +16,7 @@ internal sealed class Payment
     public PaymentStatus Status { get; set; }
     public string Reason { get; set; } = "";
     public ulong RemovedCycle { get; set; }
+    public int RemainingPrerequisites { get; set; }
     public List<Payment> Waiting { get; } = [];
     public Payment? PendingPrevious { get; set; }
     public Payment? PendingNext { get; set; }

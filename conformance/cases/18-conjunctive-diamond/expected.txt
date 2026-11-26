@@ -1,0 +1,21 @@
+# sequencer
+5,p2,DUPLICATE
+# EUR
+queue,p0
+queue,p1
+hold,p2
+reject,bad,UNKNOWN_DEPENDENCY
+reject,bad-child,UNKNOWN_DEPENDENCY
+settle,p3,gross
+settle,p0,gross
+settle,p4,gross
+settle,p1,gross
+release,p2
+settle,p2,gross
+# balances
+EUR,A,0
+EUR,B,0
+EUR,C,0
+EUR,D,12
+EUR,R,0
+EUR,S,0

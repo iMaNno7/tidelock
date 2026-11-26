@@ -1,0 +1,13 @@
+# sequencer
+# EUR
+queue,p0
+queue,p1
+hold,p2
+cycle,1,3,30
+settle,p0,cycle,1
+settle,p1,cycle,1
+settle,p2,cycle,1
+# balances
+EUR,A,0
+EUR,B,0
+EUR,C,0
