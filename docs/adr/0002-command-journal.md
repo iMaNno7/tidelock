@@ -20,8 +20,8 @@ header or interior record fails closed without changing the file.
 
 ## Consequences
 
-- Replay reconstructs gross settlement, cancellations, dependency releases,
-  and cycle effects from their commands.
+- Replay reconstructs gross settlement, cancellations, reprioritization,
+  dependency releases, and cycle effects from their commands.
 - Go and .NET share the framing and checksum format and can replay each other's
   journals.
 - Only one service process can own a journal at a time. Linux and macOS use a

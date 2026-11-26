@@ -63,6 +63,31 @@ public sealed class ConformanceTests
         Assert.ThrowsAny<Exception>(() => Config.Parse(Encoding.UTF8.GetBytes(AccountPolicyConfig("fifo", value))));
     }
 
+    [Theory]
+    [InlineData("{\"type\":\"reprioritize\",\"target\":\"p-1\"}")]
+    [InlineData("{\"type\":\"reprioritize\",\"priority\":\"urgent\"}")]
+    [InlineData("{\"type\":\"reprioritize\",\"target\":\"p-1\",\"priority\":null}")]
+    [InlineData("{\"type\":\"reprioritize\",\"target\":\"p-1\",\"priority\":\"high\"}")]
+    [InlineData("{\"type\":\"reprioritize\",\"target\":\"p-1\",\"priority\":\"urgent\",\"id\":\"x\"}")]
+    public void ReprioritizeRejectsMalformedCommands(string command)
+    {
+        var config = Config.Parse(Encoding.UTF8.GetBytes(TestConfig("fifo", 0, 100)));
+        var engine = new SettlementEngine(config, keepDump: true);
+        engine.Process(2, Encoding.UTF8.GetBytes(command));
+        Assert.Contains("2,-,SCHEMA\n", Encoding.UTF8.GetString(engine.Dump()));
+    }
+
+    [Fact]
+    public void ReprioritizeDoesNotTriggerAnotherCycle()
+    {
+        var config = Config.Parse(Encoding.UTF8.GetBytes(TestConfig("fifo", 1, 100)));
+        var engine = new SettlementEngine(config, keepDump: true);
+        engine.Process(2, "{\"type\":\"pay\",\"id\":\"p\",\"day\":1,\"currency\":\"EUR\",\"from\":\"A\",\"to\":\"B\",\"amount\":151,\"priority\":\"normal\"}"u8);
+        Assert.Equal(1UL, engine.Stats().Cycles);
+        engine.Process(3, "{\"type\":\"reprioritize\",\"target\":\"p\",\"priority\":\"urgent\"}"u8);
+        Assert.Equal(1UL, engine.Stats().Cycles);
+    }
+
     [Fact]
     public void BatchRunnerSkipsBlankLinesBeyondTheCommandLimit()
     {

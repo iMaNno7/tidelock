@@ -67,6 +67,57 @@ func TestAccountQueuePolicyInheritanceAndValidation(t *testing.T) {
 	}
 }
 
+func TestReprioritizeCommandSchema(t *testing.T) {
+	p := NewParser(testConfig(t, "fifo", 0))
+	valid := p.Parse([]byte(`{"type":"reprioritize","target":"p-1","priority":"urgent"}`))
+	if valid.Kind != Reprioritize || valid.ID != "p-1" || !valid.Urgent {
+		t.Fatalf("valid reprioritize parsed as %+v", valid)
+	}
+	for _, line := range []string{
+		`{"type":"reprioritize","target":"p-1"}`,
+		`{"type":"reprioritize","priority":"urgent"}`,
+		`{"type":"reprioritize","target":"p-1","priority":null}`,
+		`{"type":"reprioritize","target":"p-1","priority":"high"}`,
+		`{"type":"reprioritize","target":"p-1","priority":"urgent","id":"x"}`,
+		`{"type":"reprioritize","target":"p-1","target":"p-2","priority":"urgent"}`,
+	} {
+		if got := p.Parse([]byte(line)); got.Kind != Invalid {
+			t.Errorf("invalid command parsed as %+v: %s", got, line)
+		}
+	}
+}
+
+func TestReprioritizeReindexesWithoutChangingArrivalOrder(t *testing.T) {
+	e := New(testConfig(t, "fifo", 0), Options{})
+	e.Process(2, []byte(`{"type":"pay","id":"p","day":1,"currency":"EUR","from":"A","to":"B","amount":151,"priority":"normal"}`))
+	p := e.Partitions[0]
+	x := p.routed["p"]
+	from := &p.accounts[x.from]
+	if from.pendingNormal != 1 || from.queue.first() != x || x.seq != 1 {
+		t.Fatal("initial pending indexes are inconsistent")
+	}
+	e.Process(3, []byte(`{"type":"reprioritize","target":"p","priority":"urgent"}`))
+	if from.pendingNormal != 0 || from.queue.first() != x || x.key() != x.seq {
+		t.Fatal("urgent reprioritization did not update indexes while preserving arrival sequence")
+	}
+	e.Process(4, []byte(`{"type":"reprioritize","target":"p","priority":"normal"}`))
+	if from.pendingNormal != 1 || from.queue.first() != x || x.key() != normalBit|x.seq {
+		t.Fatal("normal reprioritization did not restore indexes while preserving arrival sequence")
+	}
+}
+
+func TestReprioritizeDoesNotTriggerCycle(t *testing.T) {
+	e := New(testConfig(t, "fifo", 1), Options{})
+	e.Process(2, []byte(`{"type":"pay","id":"p","day":1,"currency":"EUR","from":"A","to":"B","amount":151,"priority":"normal"}`))
+	if got := e.Stats().Cycles; got != 1 {
+		t.Fatalf("cycles after accepted payment = %d, want 1", got)
+	}
+	e.Process(3, []byte(`{"type":"reprioritize","target":"p","priority":"urgent"}`))
+	if got := e.Stats().Cycles; got != 1 {
+		t.Fatalf("reprioritization triggered another cycle, got %d", got)
+	}
+}
+
 func TestConcurrentEngineAccess(t *testing.T) {
 	e := New(testConfig(t, "fifo", 0), Options{})
 	var wg sync.WaitGroup

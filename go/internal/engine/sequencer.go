@@ -59,13 +59,13 @@ func (s *Sequencer) Admit(line int64, c *Command) Route {
 	switch c.Kind {
 	case Pay:
 		return s.admitPay(line, c)
-	case Cancel:
+	case Cancel, Reprioritize:
 		r, ok := s.seen[c.ID]
 		if !ok || r.code != codeNone {
 			s.emit(line, c.ID, CodeNoop)
 			return none
 		}
-		return Route{Currency: r.currency, Op: Op{Kind: Cancel, ID: c.ID}}
+		return Route{Currency: r.currency, Op: Op{Kind: c.Kind, ID: c.ID, Urgent: c.Urgent}}
 	case EndOfDay:
 		if s.dayExhausted || c.Day != s.day {
 			s.emit(line, "-", CodeBadEOD)

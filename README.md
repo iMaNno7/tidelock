@@ -13,7 +13,8 @@ Banks exchange payments throughout a settlement day. Each payment settles
 immediately when the sender has sufficient funds or credit. A payment can
 remain queued when liquidity is short, even when a group of offsetting payments
 could settle together. Tidelock models those constraints, payment dependencies,
-per-account limits, cancellations, day cutoffs, and deterministic recovery.
+per-account limits, reprioritization, cancellations, day cutoffs, and
+deterministic recovery.
 
 Amounts are integer minor units; the engine never uses floating point. Time is
 logical and command ordered. Currency partitions cannot transfer value between
@@ -100,7 +101,7 @@ implement authentication or TLS.
 
 ## Validation
 
-The 15 shared fixtures are independent expected-output files, hand-derived
+The 17 shared fixtures are independent expected-output files, hand-derived
 from the specification. CI compares exact output from both implementations,
 including Go runs with one and four parser workers. Tests also cover randomized
 settlement invariants, API concurrency, line/parser boundaries, financial

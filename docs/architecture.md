@@ -53,6 +53,12 @@ For a payment of amount `x` sent by account `a`, gross eligibility is
 account's urgent reserve; an urgent payment does not. Accepted amounts count
 toward a sender's daily cap even if later cancelled or rejected.
 
+A `reprioritize` command changes only the effective priority of a pending
+payment. Queued payments are removed and reinserted into the queue and pending
+indexes while retaining their arrival sequence; held payments stay held. A
+queued payment's sender is drained after the change. The original pay payload
+remains unchanged for idempotency checks.
+
 At a cycle, the candidate set initially contains every pending payment. For
 each account `p`, compute `net(p) = balance(p) + incoming(p) - outgoing(p)`.
 Repeatedly choose the lexicographically smallest infeasible account, remove its

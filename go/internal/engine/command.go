@@ -16,6 +16,7 @@ const (
 	Invalid Kind = iota
 	Pay
 	Cancel
+	Reprioritize
 	EndOfDay
 )
 
@@ -62,8 +63,9 @@ type Payload struct {
 // effects, so many commands can be parsed concurrently.
 type Command struct {
 	Kind    Kind
-	ID      string // payment id, or cancel target
+	ID      string // payment id, or cancel/reprioritize target
 	Day     int64
+	Urgent  bool
 	Payload Payload
 
 	refCode  Code // stage 2 failure
@@ -98,9 +100,10 @@ const (
 )
 
 const (
-	payRequired    = fType | fID | fDay | fCurrency | fFrom | fTo | fAmount | fPriority
-	cancelRequired = fType | fTarget
-	eodRequired    = fType | fDay
+	payRequired          = fType | fID | fDay | fCurrency | fFrom | fTo | fAmount | fPriority
+	cancelRequired       = fType | fTarget
+	reprioritizeRequired = fType | fTarget | fPriority
+	eodRequired          = fType | fDay
 )
 
 type rawFields struct {
@@ -129,6 +132,9 @@ func (p *Parser) Parse(line []byte) Command {
 		return c
 	case f.typ == "cancel" && f.seen == cancelRequired && validID(f.target):
 		return Command{Kind: Cancel, ID: f.target}
+	case f.typ == "reprioritize" && f.seen == reprioritizeRequired && validID(f.target) &&
+		(f.priority == "urgent" || f.priority == "normal"):
+		return Command{Kind: Reprioritize, ID: f.target, Urgent: f.priority == "urgent"}
 	case f.typ == "eod" && f.seen == eodRequired:
 		return Command{Kind: EndOfDay, Day: f.day}
 	}

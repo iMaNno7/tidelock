@@ -10,8 +10,8 @@ On the recorded macOS ARM64 host, Go led all six batch workloads: its median
 throughput ranged from roughly 1.5× to 7× the .NET result in these particular
 inputs. For 100,000 gross payments, Go used fewer measured allocation bytes and
 lower peak RSS. The localhost durable-write test went the other way by a small
-margin: .NET processed 195 versus 179 commands/s at concurrency 1 and 252
-versus 241 at concurrency 16. Go's measured replay startup was faster for this
+margin: .NET processed 193 versus 173 commands/s at concurrency 1 and 249
+versus 240 at concurrency 16. Go's measured replay startup was faster for this
 1,000-command journal.
 
 These are host- and workload-specific observations. The raw samples and their
@@ -28,7 +28,7 @@ HTTP handling, process startup, and runtime behavior.
 | Generic/data structure support | Standard library generics and explicit treap/index types | Generic collections plus object-oriented domain records | The required ordered index exists in project code in both; no benchmark isolates generic expressiveness. |
 | Concurrency | Parallel parsing with ordered results; one owner per currency; `net/http` handlers | Synchronous batch parsing; task-based HTTP handlers and a lock-protected engine | Both serialize state changes. Go exposes worker scheduling directly; .NET's task model fits asynchronous I/O naturally. |
 | Runtime efficiency | Lower batch allocation and RSS in this run; higher batch throughput | Slightly better localhost write throughput in this run; higher measured process baseline memory | Workload-specific only; runtime GC, JIT, parsing, system calls, and host all contribute. |
-| Codebase evolution | To be measured across the three shared extension commits | To be measured across the same commits | Compare files, components, and diff lines stage by stage; do not infer maintainability from line count alone. |
+| Codebase evolution | The first two stages propagate an account enum and add indexed reprioritization | The same behaviors use account records and mutable queue keys | Compare files, components, and diff lines stage by stage; do not infer maintainability from line count alone. |
 | Team and toolchain fit | Strong fit for small, explicit services and deployment with a compact runtime | Strong fit where .NET libraries, IDE/refactoring support, and existing C# teams are available | Organizational experience, integration ecosystem, and operational standards can outweigh these local results. |
 
 ## Evidence from E1
@@ -46,6 +46,31 @@ at p50 on this host. The six unchanged workloads stayed within about 1.1% of
 their baseline p50 throughput in either direction. This small configuration
 extension did not expose a clear maintainability or extensibility difference;
 the later stateful changes provide a stronger comparison.
+
+## Evidence from E2
+
+Reprioritization required seven production files and 87 added / 9 removed
+lines across the two implementations. Both reuse their ordered queue and
+pending indexes; both temporarily remove and reinsert the payment when its
+effective priority changes. Go stores the mutable urgency flag on its payment
+struct. C# exposes a settable property on its payment class. Neither needed a
+new public policy abstraction. The conformance fixture exercises the same
+queue promotion, held dependency, immutable idempotency payload, and no-op
+rules in both.
+
+On this host, the blocked 4,096-payment promotion workload ran at p50 of
+1,252,312 commands/s in Go and 341,359 in .NET. This includes parser and runtime
+cost and does not represent settlement throughput. Across the seven workloads
+shared with the prior E1 artifact, p50 was lower by 1.6–3.1% in Go and 1.8–8.1%
+in .NET. Because the two sets of samples were recorded in separate runs, this
+does not isolate a reprioritization-related regression. The raw data and
+methodology are in [`benchmarks.md`](benchmarks.md).
+
+The design impact is comparable: both languages update existing state and
+indexes without extending a public interface. This case shows no decisive
+type-system or maintainability advantage. The next stage adds multi-parent
+dependency coordination, where graph ownership and failure propagation have
+more room to differ.
 
 ## Interpretation rules
 

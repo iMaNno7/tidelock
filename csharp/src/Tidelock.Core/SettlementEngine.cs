@@ -191,12 +191,14 @@ internal sealed class Sequencer(Config config, CanonicalStream output)
         {
             case CommandKind.Pay: return AdmitPayment(line, command);
             case CommandKind.Cancel:
+            case CommandKind.Reprioritize:
                 if (!Seen.TryGetValue(command.Id, out var existing) || existing.Code.Length > 0)
                 {
                     Emit(line, command.Id, "NOOP");
                     return new Route(NoRoute, default);
                 }
-                return new Route(existing.Currency, new Operation(CommandKind.Cancel, command.Id));
+                return new Route(existing.Currency,
+                    new Operation(command.Kind, command.Id, Urgent: command.Urgent));
             case CommandKind.EndOfDay:
                 if (_dayExhausted || command.Day != _day)
                 {
@@ -302,6 +304,7 @@ internal sealed class Partition
         {
             case CommandKind.Pay: Submit(operation); break;
             case CommandKind.Cancel: Cancel(operation.Id); break;
+            case CommandKind.Reprioritize: Reprioritize(operation.Id, operation.Urgent); break;
             case CommandKind.EndOfDay: EndOfDay(operation.Day); break;
         }
     }
@@ -494,6 +497,29 @@ internal sealed class Partition
         FailDependents(payment);
         MarkDirty(payment.From);
         Drain();
+    }
+
+    private void Reprioritize(string id, bool urgent)
+    {
+        if (!Routed.TryGetValue(id, out var payment) || !payment.IsPending || payment.Urgent == urgent)
+        {
+            Output.Emit($"noop,{id}");
+            return;
+        }
+        var from = Accounts[payment.From];
+        if (payment.Status == PaymentStatus.Queued) from.Queue.Remove(payment.Key);
+        from.Pending.Remove(payment.Key);
+        if (!payment.Urgent) from.PendingNormal--;
+        payment.Urgent = urgent;
+        if (!payment.Urgent) from.PendingNormal++;
+        from.Pending.Insert(payment);
+        if (payment.Status == PaymentStatus.Queued) from.Queue.Insert(payment);
+        Output.Emit($"reprioritize,{id},{(urgent ? "urgent" : "normal")}");
+        if (payment.Status == PaymentStatus.Queued)
+        {
+            MarkDirty(payment.From);
+            Drain();
+        }
     }
 
     private void FailDependents(Payment root)

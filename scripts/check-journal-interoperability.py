@@ -88,8 +88,8 @@ def main():
         config_path.write_text(
             '{"type":"config","queuePolicy":"fifo","cycleEvery":0,"maxAmount":1000000000000,'
             '"maxPending":1000000,"currencies":["EUR"],"participants":['
-            '{"id":"A","active":true,"accounts":[{"currency":"EUR","balance":100,"creditLine":0,'
-            '"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},'
+            '{"id":"A","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":20,'
+            '"urgentReserve":10,"maxPayment":0,"dailyCap":0}]},'
             '{"id":"B","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":0,'
             '"urgentReserve":0,"maxPayment":0,"dailyCap":0}]}]}\n',
             encoding="utf-8",
@@ -113,6 +113,8 @@ def main():
             )
             request(go_url + "/v1/commands", "POST",
                     '{"type":"pay","id":"p1","day":1,"currency":"EUR","from":"A","to":"B","amount":20,"priority":"normal"}')
+            request(go_url + "/v1/commands", "POST",
+                    '{"type":"reprioritize","target":"p1","priority":"urgent"}')
             request(go_url + "/v1/commands", "POST",
                     '{"type":"pay","id":"p2","day":1,"currency":"EUR","from":"B","to":"A","amount":10,"priority":"normal"}')
             go_digest = request(go_url + "/v1/digest")

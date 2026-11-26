@@ -20,17 +20,20 @@ From the repository root:
 ```sh
 python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/baseline-local.json
 python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/e1-local.json
+python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/e2-local.json
 python3 scripts/benchmark-http.py
 python3 scripts/render-benchmark-chart.py
 python3 scripts/render-benchmark-chart.py --input benchmarks/results/e1-local.json --output benchmarks/results/batch-throughput-e1.svg
+python3 scripts/render-benchmark-chart.py --input benchmarks/results/e2-local.json --output benchmarks/results/batch-throughput-e2.svg
 ```
 
 The first script builds both release executables and runs the same JSONL input
 bytes through each implementation. It includes gross settlement at 10,000 and
 100,000 payments, an offsetting ring at 128, 4,096, and 16,384 payments, and a
-4,096-payment dependency chain. After E1 it also runs a 4,096-payment
-account-policy workload. It reports runtime, wall time, process CPU
-time, bytes allocated during each measured batch, post-run heap size, peak RSS,
+4,096-payment dependency chain, a 4,096-payment account-policy workload, and a
+4,096-payment reprioritization workload that first queues blocked payments and
+then promotes them. It reports runtime, wall time, process CPU time, bytes
+allocated during each measured batch, post-run heap size, peak RSS,
 gross/netted counts, and cycle time. Each scenario includes a warm-up and
 checks that the final Go and .NET digests agree. Go parser workers are fixed at
 one for the direct runtime comparison; separate conformance checks compare
@@ -44,7 +47,7 @@ approximate and are not allocation counters. The same command set is used by
 both implementations, though concurrent arrival order is scheduler-dependent;
 the commands commute and the final financial balances are checked.
 
-Both raw JSON files record the host and samples. The SVG chart is derived from
+The raw JSON files record the host and samples. The SVG chart is derived from
 the batch JSON using only the Python standard library. The scripts intentionally do
 not tune runtimes, exclude collection pauses, or draw conclusions about
 production deployment. Use them on the same otherwise-idle machine for a
@@ -68,6 +71,7 @@ P95, and P99 for every implementation and workload):
 | --- | ---: | ---: | ---: |
 | Gross, 10,000 payments | 1,207,979 | 369,797 | — |
 | Gross, 100,000 payments | 1,291,564 | 321,493 | — |
+| Offsetting ring, 128 payments | 552,955 | 78,410 | 0.007 / 0.062 ms |
 | Offsetting ring, 128 payments | 552,955 | 78,410 | 0.007 / 0.062 ms |
 | Offsetting ring, 4,096 payments | 924,179 | 309,100 | 0.413 / 0.962 ms |
 | Offsetting ring, 16,384 payments | 1,014,742 | 262,074 | 1.862 / 5.931 ms |
@@ -107,6 +111,23 @@ payments, then resolves the remaining gridlock at EOD. Median throughput was
 969,790 Go and 345,841 .NET commands/s. The E1 chart and all raw samples are in
 [`batch-throughput-e1.svg`](../benchmarks/results/batch-throughput-e1.svg) and
 [`e1-local.json`](../benchmarks/results/e1-local.json).
+
+E2 adds `reprioritize-4096`: 4,096 blocked queued payments are promoted to
+urgent while remaining blocked, isolating queue and pending-index updates from
+settlement. The workload processes 8,192 commands; its p50 results were:
+
+| Implementation | Throughput | Elapsed | Allocated bytes | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Go | 1,252,312 commands/s | 6.53 ms | 8.25 MB | 22.9 MB |
+| .NET | 341,359 commands/s | 23.98 ms | 22.70 MB | 78.5 MB |
+
+These are whole-process batch measurements for this input. All 4,096 payments
+remain blocked; no cycle or gross settlement runs. Against the earlier E1 raw
+run, p50 throughput across the seven shared workloads moved by -1.6% to -3.1%
+for Go and -1.8% to -8.1% for .NET. The runs were not paired, so this cross-run
+difference does not identify a code regression. All samples and host details
+are in [`e2-local.json`](../benchmarks/results/e2-local.json), with the chart at
+[`batch-throughput-e2.svg`](../benchmarks/results/batch-throughput-e2.svg).
 
 ## Limits of interpretation
 

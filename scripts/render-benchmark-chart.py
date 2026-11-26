@@ -26,7 +26,7 @@ def render(data):
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title desc">',
         '<title id="title">Median batch throughput by implementation</title>',
-        '<desc id="desc">Log-scale comparison of median commands per second for Go and .NET across six workloads.</desc>',
+        f'<desc id="desc">Log-scale comparison of median commands per second for Go and .NET across {len(scenarios)} workloads.</desc>',
         '<rect width="100%" height="100%" fill="#ffffff"/>',
         '<text x="28" y="38" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#20242a">Median batch throughput</text>',
         '<text x="28" y="63" font-family="Arial,sans-serif" font-size="13" fill="#626b75">Commands per second, p50; logarithmic horizontal scale</text>',

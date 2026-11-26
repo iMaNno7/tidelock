@@ -1,0 +1,20 @@
+# sequencer
+6,missing,NOOP
+7,p1,DUPLICATE
+# EUR
+queue,p0
+hold,p1
+reprioritize,p1,urgent
+noop,p1
+queue,p2
+reprioritize,p0,urgent
+settle,p3,gross
+settle,p0,gross
+release,p1
+settle,p1,gross
+settle,p2,gross
+# balances
+EUR,A,0
+EUR,B,24
+EUR,C,1
+EUR,D,0

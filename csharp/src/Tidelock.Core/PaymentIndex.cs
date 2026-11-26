@@ -11,7 +11,7 @@ internal sealed class Payment
     public required long Amount { get; init; }
     public required int From { get; init; }
     public required int To { get; init; }
-    public required bool Urgent { get; init; }
+    public required bool Urgent { get; set; }
     public ulong Key => Urgent ? Sequence : NormalBit | Sequence;
     public PaymentStatus Status { get; set; }
     public string Reason { get; set; } = "";

@@ -52,10 +52,12 @@ configuration aborts the run; it produces no events.
 ```json
 {"type":"pay","id":"p1","day":1,"currency":"EUR","from":"A","to":"B","amount":50,"priority":"normal","after":"p0"}
 {"type":"cancel","target":"p1"}
+{"type":"reprioritize","target":"p1","priority":"urgent"}
 {"type":"eod","day":1}
 ```
 
-`after` is optional. Every other field shown is required.
+For `pay`, `after` is optional and every other field is required. The fields
+shown for `cancel`, `reprioritize`, and `eod` are required for those commands.
 
 ## 3. Validation pipeline
 
@@ -98,10 +100,10 @@ day), `INVALID_AMOUNT` (`amount` <= 0), `AMOUNT_TOO_LARGE` (`amount` >
 `maxAmount`), `SELF_PAYMENT`. A payment that passes is *routed* to its currency
 partition.
 
-A `cancel` whose target is unknown, or was never routed, yields sequencer event
-`<line>,<target>,NOOP`. An `eod` whose `day` is not the current day yields
-`<line>,-,BAD_EOD`. A valid `eod` is applied to every partition and then advances
-the current day by one.
+A `cancel` or `reprioritize` whose target is unknown, or was never routed,
+yields sequencer event `<line>,<target>,NOOP`. An `eod` whose `day` is not the
+current day yields `<line>,-,BAD_EOD`. A valid `eod` is applied to every
+partition and then advances the current day by one.
 
 All sequencer events have the form `<line>,<id or ->,<CODE>`.
 
@@ -168,6 +170,19 @@ If the routed target is pending it is removed and emits `cancel,<id>`. All its
 direct and indirect dependents emit `reject,<id>,DEPENDENCY_FAILED` in arrival
 order. The target's sender is marked dirty and the list is drained. If the target
 is terminal, the partition emits `noop,<id>`.
+
+### 4.5 Reprioritization
+
+`{"type":"reprioritize","target":"p1","priority":"urgent"}` requires a
+valid `target` and a `priority` of `urgent` or `normal`. Unknown fields, missing
+fields, and wrong types are schema errors. For a routed target, a terminal
+payment or an unchanged priority emits `noop,<id>`. Otherwise update its
+effective priority, preserve its original arrival sequence, and emit
+`reprioritize,<id>,<priority>`. Reindex it in the pending set and, if queued, its
+sender queue; then drain that sender. A held payment remains held. Reprioritizing
+does not change its accepted daily-cap amount and does not increment the cycle
+trigger. The original pay payload is unchanged for duplicate and ID-conflict
+checks.
 
 ## 5. Liquidity-saving mechanism (gridlock resolution)
 

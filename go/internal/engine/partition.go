@@ -130,8 +130,43 @@ func (p *Partition) Apply(op *Op) {
 		p.submit(op)
 	case Cancel:
 		p.cancel(op.ID)
+	case Reprioritize:
+		p.reprioritize(op.ID, op.Urgent)
 	case EndOfDay:
 		p.endOfDay(op.Day)
+	}
+}
+
+func (p *Partition) reprioritize(id string, urgent bool) {
+	x := p.routed[id]
+	if x == nil || !x.status.pending() || x.urgent == urgent {
+		p.out.begin("noop").str(id).end()
+		return
+	}
+	from := &p.accounts[x.from]
+	if x.status == Queued {
+		from.queue.remove(x.key())
+	}
+	from.pending.remove(x.key())
+	if !x.urgent {
+		from.pendingNormal--
+	}
+	x.urgent = urgent
+	if !x.urgent {
+		from.pendingNormal++
+	}
+	from.pending.insert(x)
+	if x.status == Queued {
+		from.queue.insert(x)
+	}
+	priority := "normal"
+	if urgent {
+		priority = "urgent"
+	}
+	p.out.begin("reprioritize").str(id).str(priority).end()
+	if x.status == Queued {
+		p.markDirty(x.from)
+		p.drain()
 	}
 }
 

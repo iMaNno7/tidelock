@@ -36,9 +36,9 @@ def config(participants, max_pending, initial_a=0, account_policy=None):
 def write_workload(path, kind, count, participants=32):
     max_pending = min(1_000_000, max(1, count + 1))
     opening = count if kind == "gross" else 0
-    if kind == "account-policy":
+    if kind in ("account-policy", "reprioritize"):
         participants = 2
-        opening = count // 2
+        opening = count // 2 if kind == "account-policy" else 0
     with path.open("w", encoding="utf-8", newline="\n") as stream:
         override = "bypass" if kind == "account-policy" else None
         stream.write(config(participants, max_pending, opening, override) + "\n")
@@ -47,7 +47,7 @@ def write_workload(path, kind, count, participants=32):
             receiver = (sender + 1) % participants
             if kind == "gross":
                 sender, receiver = 0, 1
-            elif kind == "account-policy":
+            elif kind in ("account-policy", "reprioritize"):
                 sender, receiver = 0, 1
             payment = {"type": "pay", "id": f"p{i}", "day": 1, "currency": "EUR",
                        "from": f"P{sender:03d}", "to": f"P{receiver:03d}",
@@ -56,7 +56,11 @@ def write_workload(path, kind, count, participants=32):
             if kind == "dependency-chain" and i > 0:
                 payment["after"] = f"p{i - 1}"
             stream.write(json.dumps(payment, separators=(",", ":")) + "\n")
-        if kind != "gross":
+        if kind == "reprioritize":
+            for i in range(count):
+                command = {"type": "reprioritize", "target": f"p{i}", "priority": "urgent"}
+                stream.write(json.dumps(command, separators=(",", ":")) + "\n")
+        if kind not in ("gross", "reprioritize"):
             stream.write('{"type":"eod","day":1}\n')
 
 
@@ -136,6 +140,7 @@ def main():
         ("ring-16384", "ring", 16_384, 32),
         ("dependency-chain-4096", "dependency-chain", 4_096, 32),
         ("account-policy-4096", "account-policy", 4_096, 2),
+        ("reprioritize-4096", "reprioritize", 4_096, 2),
     ]
     with tempfile.TemporaryDirectory(prefix="tidelock-bench-") as directory:
         temp = Path(directory)

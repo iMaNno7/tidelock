@@ -86,3 +86,39 @@ engines store one effective enum per account. The result is modest in both
 languages; it illustrates configuration propagation rather than a language
 advantage. See the raw [`E1 samples`](../benchmarks/results/e1-local.json) and
 [`E1 throughput chart`](../benchmarks/results/batch-throughput-e1.svg).
+
+## E2 results: reprioritize a pending payment
+
+The command parser and sequencer now route reprioritization to the payment's
+currency partition. Each implementation removes a pending payment from its
+ordered indexes, changes its effective urgency, reinserts it, updates the
+sender's pending-normal count, and drains only when the payment is queued. The
+original pay payload stays immutable for duplicate checks, and held payments
+remain held. No new strategy abstraction was needed.
+
+- Production diff: 7 files, 87 added and 9 removed lines (`git diff --numstat`).
+- Test source diff: 2 files, 76 added lines; fixture 17 adds 30 hand-derived
+  input and expected-output lines.
+- Components changed: Go command parsing, routing, and partition operations;
+  C# command parsing, command model, payment state, and partition operations.
+- Validation: 50 Go tests with race detection, Go vet, 30 .NET tests, all 17
+  shared fixtures across Go workers 1 and 4 and .NET, and bidirectional journal
+  recovery with identical digests.
+- The 8,192-command reprioritization workload measured p50 throughput of
+  1,252,312 commands/s in Go and 341,359 in .NET. P50 elapsed time was 6.53 ms
+  and 23.98 ms; measured allocations were 8.25 MB and 22.70 MB. These include
+  parsing, admission, and ordered-index updates for 4,096 payments and 4,096
+  reprioritize commands; all remain blocked, so no cycle or gross settlement
+  runs.
+- Across the seven workloads shared with E1, this run's p50 throughput was
+  1.6–3.1% lower for Go and 1.8–8.1% lower for .NET than the earlier E1 run.
+  These are independent runs rather than a paired before/after experiment, so
+  they do not isolate a code regression from host variation. The figures are
+  preserved as measured and are not used to claim an E2 performance effect.
+
+The new mutable priority updates existing ordered indexes in both codebases.
+Go carries the value on its mutable payment struct; C# makes the payment's
+urgency property settable. The implementation shape is close, with no new
+public extension point or broad refactor. See the raw
+[`E2 samples`](../benchmarks/results/e2-local.json) and
+[`E2 throughput chart`](../benchmarks/results/batch-throughput-e2.svg).

@@ -194,7 +194,7 @@ public sealed class Config
     }
 }
 
-internal enum CommandKind : byte { Invalid, Pay, Cancel, EndOfDay }
+internal enum CommandKind : byte { Invalid, Pay, Cancel, Reprioritize, EndOfDay }
 
 internal sealed record Payload(long Day, string Currency, string From, string To,
     long Amount, bool Urgent, string After);

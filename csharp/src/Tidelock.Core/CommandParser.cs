@@ -20,6 +20,7 @@ internal sealed class CommandParser(Config config)
             {
                 "pay" => ParsePayment(fields),
                 "cancel" => ParseCancel(fields),
+                "reprioritize" => ParseReprioritize(fields),
                 "eod" => ParseEndOfDay(fields),
                 _ => new Command()
             };
@@ -68,6 +69,16 @@ internal sealed class CommandParser(Config config)
         if (f.Count != 2 || !Has(f, "type", "target")) return new Command();
         var id = Config.String(f["target"]);
         return Config.ValidId(id) ? new Command { Kind = CommandKind.Cancel, Id = id } : new Command();
+    }
+
+    private static Command ParseReprioritize(Dictionary<string, JsonElement> f)
+    {
+        if (f.Count != 3 || !Has(f, "type", "target", "priority")) return new Command();
+        var id = Config.String(f["target"]);
+        var priority = Config.String(f["priority"]);
+        return Config.ValidId(id) && priority is "urgent" or "normal"
+            ? new Command { Kind = CommandKind.Reprioritize, Id = id, Urgent = priority == "urgent" }
+            : new Command();
     }
 
     private static Command ParseEndOfDay(Dictionary<string, JsonElement> f)
