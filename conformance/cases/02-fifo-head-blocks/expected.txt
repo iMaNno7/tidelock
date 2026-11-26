@@ -1,0 +1,10 @@
+# sequencer
+# EUR
+queue,a1
+queue,a2
+cancel,a1
+settle,a2,gross
+eod,1
+# balances
+EUR,A,20
+EUR,B,30

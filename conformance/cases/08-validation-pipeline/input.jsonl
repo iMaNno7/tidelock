@@ -1,0 +1,22 @@
+{"type":"config","queuePolicy":"fifo","cycleEvery":0,"maxAmount":500,"maxPending":1000000,"currencies":["USD","EUR"],"participants":[{"id":"A","active":true,"accounts":[{"currency":"EUR","balance":1000,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0},{"currency":"USD","balance":0,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"B","active":true,"accounts":[{"currency":"EUR","balance":0,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]},{"id":"X","active":false,"accounts":[{"currency":"EUR","balance":0,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]}]}
+not json
+{"type":"pay","id":"v1","day":1,"currency":"GBP","from":"A","to":"B","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"EUR","from":"Z","to":"B","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"EUR","from":"A","to":"X","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"USD","from":"A","to":"B","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"EUR","from":"A","to":"B","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"EUR","from":"A","to":"B","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"EUR","from":"A","to":"B","amount":101,"priority":"normal"}
+{"type":"pay","id":"v2","day":0,"currency":"EUR","from":"A","to":"B","amount":1,"priority":"normal"}
+{"type":"pay","id":"v2","day":0,"currency":"EUR","from":"A","to":"B","amount":1,"priority":"normal"}
+{"type":"pay","id":"v3","day":2,"currency":"EUR","from":"A","to":"B","amount":1,"priority":"normal"}
+{"type":"pay","id":"v4","day":1,"currency":"EUR","from":"A","to":"B","amount":0,"priority":"normal"}
+{"type":"pay","id":"v5","day":1,"currency":"EUR","from":"A","to":"B","amount":501,"priority":"normal"}
+{"type":"pay","id":"v6","day":1,"currency":"EUR","from":"A","to":"A","amount":1,"priority":"normal"}
+{"type":"cancel","target":"v2"}
+{"type":"cancel","target":"nothing"}
+{"type":"eod","day":2}
+{"type":"eod","day":1}
+{"type":"pay","id":"v7","day":1,"currency":"EUR","from":"A","to":"B","amount":1,"priority":"normal"}
+{"type":"pay","id":"v8","day":2,"currency":"EUR","from":"A","to":"B","amount":100,"priority":"normal"}
+{"type":"pay","id":"v1","day":1,"currency":"EUR","from":"A","to":"B","amount":100,"priority":"normal","after":"x"}

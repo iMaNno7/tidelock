@@ -1,0 +1,25 @@
+# sequencer
+# EUR
+queue,d1
+hold,d2
+hold,d3
+reject,d4,UNKNOWN_DEPENDENCY
+reject,d5,DEPENDENCY_FAILED
+settle,d6,gross
+settle,d1,gross
+release,d2
+settle,d2,gross
+release,d3
+settle,d3,gross
+noop,d6
+queue,d7
+hold,d8
+hold,d9
+cancel,d7
+reject,d8,DEPENDENCY_FAILED
+reject,d9,DEPENDENCY_FAILED
+settle,d10,gross
+eod,1
+# balances
+EUR,A,54
+EUR,B,46

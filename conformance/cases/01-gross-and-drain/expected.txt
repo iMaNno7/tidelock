@@ -1,0 +1,12 @@
+# sequencer
+# EUR
+queue,p1
+settle,p2,gross
+settle,p1,gross
+queue,p3
+reject,p3,EOD_UNSETTLED
+eod,1
+# balances
+EUR,A,40
+EUR,B,10
+EUR,C,50

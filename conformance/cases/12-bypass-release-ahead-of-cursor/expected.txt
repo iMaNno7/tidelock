@@ -1,0 +1,18 @@
+# sequencer
+# EUR
+queue,e1
+queue,e2
+hold,e3
+queue,e4
+settle,e5,gross
+settle,e4,gross
+settle,e6,gross
+settle,e2,gross
+release,e3
+settle,e3,gross
+reject,e1,EOD_UNSETTLED
+eod,1
+# balances
+EUR,A,15
+EUR,B,55
+EUR,C,30

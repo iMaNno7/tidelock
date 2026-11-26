@@ -1,0 +1,14 @@
+# sequencer
+5,-,BAD_EOD
+# EUR
+settle,k1,gross
+queue,k2
+noop,k1
+reject,k2,EOD_UNSETTLED
+eod,1
+# balances
+EUR,-x,0
+EUR,.y,0
+EUR,B,7
+EUR,_,1000000000000000
+EUR,a,999999999999993

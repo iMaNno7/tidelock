@@ -1,0 +1,16 @@
+# sequencer
+# EUR
+queue,r1
+queue,r2
+cycle,1,2,260
+settle,r1,cycle,1
+settle,r2,cycle,1
+eod,1
+queue,r3
+queue,r4
+reject,r3,EOD_UNSETTLED
+reject,r4,EOD_UNSETTLED
+eod,2
+# balances
+EUR,A,60
+EUR,B,40

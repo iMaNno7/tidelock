@@ -1,0 +1,19 @@
+# sequencer
+# EUR
+reject,l1,LIMIT_PAYMENT
+settle,l2,gross
+reject,l3,LIMIT_DAILY
+settle,l4,gross
+reject,l5,LIMIT_DAILY
+queue,b1
+queue,b2
+reject,b3,PARTITION_FULL
+reject,b1,EOD_UNSETTLED
+reject,b2,EOD_UNSETTLED
+eod,1
+settle,l7,gross
+reject,l8,DEPENDENCY_FAILED
+settle,l9,gross
+# balances
+EUR,A,700
+EUR,B,300

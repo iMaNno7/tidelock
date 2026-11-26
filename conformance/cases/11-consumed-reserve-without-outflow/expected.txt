@@ -1,0 +1,12 @@
+# sequencer
+# EUR
+settle,u1,gross
+queue,n1
+queue,n2
+cycle,1,2,200
+settle,n1,cycle,1
+settle,n2,cycle,1
+eod,1
+# balances
+EUR,A,10
+EUR,B,90
