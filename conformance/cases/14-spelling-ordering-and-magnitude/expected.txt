@@ -1,5 +1,5 @@
 # sequencer
-5,-,BAD_EOD
+6,-,BAD_EOD
 # EUR
 settle,k1,gross
 queue,k2
