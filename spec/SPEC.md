@@ -25,6 +25,10 @@ the configuration; every following non-blank line is a command. The **line
 number** is the ordinal of the line among non-blank lines: the configuration is
 line 1 and the first command is line 2. Blank lines are not counted.
 
+Configuration and command lines are each limited to 65,536 bytes, excluding the
+`\n` separator. The shared limit allows the exact configuration line to be
+stored as the first command-journal record.
+
 ### 2.1 Configuration
 
 ```json
@@ -188,10 +192,12 @@ smallest identifier (ordinal byte order); remove from `S` its last outgoing
 payment in queue order (REQ-22, held payments included); then remove every
 payment in `S` that directly or indirectly depends on a removed one.
 
-The result is closed under dependencies and leaves every account feasible. Under
-`fifo` it takes a prefix of each queue. It is a deterministic greedy heuristic,
-related to the removal algorithms in the gridlock-resolution literature; it does
-**not** guarantee a maximum-count or maximum-value set. Finding the maximum-value
+The result is closed under dependencies and leaves every account feasible.
+Under `fifo`, direct tail removals preserve queue prefixes, but dependency
+cascades can remove payments out of queue order, so the surviving set is not
+guaranteed to be a prefix. It is a deterministic greedy heuristic, related to
+the removal algorithms in the gridlock-resolution literature; it does **not**
+guarantee a maximum-count or maximum-value set. Finding the maximum-value
 feasible subset is NP-hard (it contains the knapsack problem).
 
 An account may already violate its reserve (an urgent payment may consume it).
@@ -212,8 +218,13 @@ arrival order, its held dependents (necessarily outside `S`) are released as in
 
 A conforming implementation maintains each account's pending incoming and
 outgoing totals incrementally. A cycle must not rebuild them from the pending
-payments: its cost is proportional to the number of participants plus the number
-of payments it removes or settles.
+payments or sort the surviving set. Its work is bounded by
+expected `O(A + R log(A + N + 1) + S log(N + 1))`, where `A` is the number of
+accounts, `N` is the number of pending payments at cycle start, `R` is the
+number removed from the candidate set (including dependency cascades), and
+`S` is the number settled. The `S` term includes removing survivors from the
+ordered queue and pending-payment indexes. The bound is expected because the
+ordered indexes are treaps.
 
 ## 6. End of day (**REQ-40**)
 
@@ -252,16 +263,22 @@ without any additional protocol: its effects are never persisted separately.
 - The service journals every non-blank command it receives, *before* validating
   it, so that replaying a journal gives the same digest as running the same lines
   as a batch.
-- File format: records of `u32 LE length`, `u32 LE CRC-32C of payload`,
-  `payload`. The checksum is CRC-32C (Castagnoli, reflected, initial value and
-  final XOR `0xFFFFFFFF`; check value of `123456789` is `0xE3069283`). The first
-  record is the configuration line; each later record is one command line
-  without its terminating newline. Record ordinals are line numbers.
+- The journal has one exclusive process owner. A second service opening the
+  same journal fails before replay or modification. Closing the owning process
+  releases the operating-system lock.
+- File format: the eight-byte magic `TIDEJNL1`, followed by records of
+  `u32 LE length`, `u32 LE CRC-32C of payload`, `u32 LE CRC-32C of the preceding
+  eight header bytes`, and `payload`. CRC-32C is Castagnoli, reflected, with
+  initial value and final XOR `0xFFFFFFFF`; the check value of `123456789` is
+  `0xE3069283`. The first record is the configuration line; each later record
+  is one command line without its terminating newline. Record ordinals are line
+  numbers.
 - A command is applied and acknowledged only after its record is durable
   (`fsync`). Several records may share one `fsync` (group commit).
-- On recovery, an incomplete final record, a final record with a bad checksum, or
-  a tail consisting only of zero bytes is truncated. A bad record followed by
-  further data is corruption: recovery fails and changes nothing.
+- On recovery, a partial final record header, an incomplete final payload, a
+  final payload with a bad checksum, or a tail consisting only of zero bytes is
+  truncated. A full record header with a bad header checksum, or any bad record
+  followed by further data, is corruption: recovery fails and changes nothing.
 - A payload is between 1 byte and 65,536 bytes.
 - **REQ-61** The journal format is identical in both implementations: either one
   can recover a journal written by the other.

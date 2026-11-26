@@ -1,0 +1,45 @@
+# Go and C# comparison
+
+This comparison separates local measurements from engineering observations.
+It does not treat one language as the expected winner. The later evolution
+stages measure how the two codebases respond to the same requirements.
+
+## Measured on the baseline
+
+On the recorded macOS ARM64 host, Go led all six batch workloads: its median
+throughput ranged from roughly 1.5× to 7× the .NET result in these particular
+inputs. For 100,000 gross payments, Go used fewer measured allocation bytes and
+lower peak RSS. The localhost durable-write test went the other way by a small
+margin: .NET processed 195 versus 179 commands/s at concurrency 1 and 252
+versus 241 at concurrency 16. Go's measured replay startup was faster for this
+1,000-command journal.
+
+These are host- and workload-specific observations. The raw samples and their
+limitations are in [`benchmarks.md`](benchmarks.md). Batch numbers include
+parsing and settlement; the HTTP numbers also include local filesystem flushes,
+HTTP handling, process startup, and runtime behavior.
+
+## Engineering observations
+
+| Dimension | Go implementation | C# implementation | What the experiment can support |
+| --- | --- | --- | --- |
+| Domain model | Explicit structs and enums, dense account indexes, package-local state | Records and enums for configuration/commands, classes for mutable engine state | Both provide compile-time domain types; syntax and mutability choices differ. |
+| Validation errors | Returns concrete errors through parser/config boundaries | Throws typed exceptions inside parsing and converts them at the CLI/API boundary | Go makes error propagation visible at call sites; C# centralizes exceptional invalid-input flow. Both need precise boundary mapping. |
+| Generic/data structure support | Standard library generics and explicit treap/index types | Generic collections plus object-oriented domain records | The required ordered index exists in project code in both; no benchmark isolates generic expressiveness. |
+| Concurrency | Parallel parsing with ordered results; one owner per currency; `net/http` handlers | Synchronous batch parsing; task-based HTTP handlers and a lock-protected engine | Both serialize state changes. Go exposes worker scheduling directly; .NET's task model fits asynchronous I/O naturally. |
+| Runtime efficiency | Lower batch allocation and RSS in this run; higher batch throughput | Slightly better localhost write throughput in this run; higher measured process baseline memory | Workload-specific only; runtime GC, JIT, parsing, system calls, and host all contribute. |
+| Codebase evolution | To be measured across the three shared extension commits | To be measured across the same commits | Compare files, components, and diff lines stage by stage; do not infer maintainability from line count alone. |
+| Team and toolchain fit | Strong fit for small, explicit services and deployment with a compact runtime | Strong fit where .NET libraries, IDE/refactoring support, and existing C# teams are available | Organizational experience, integration ecosystem, and operational standards can outweigh these local results. |
+
+## Interpretation rules
+
+- Throughput, latency, CPU, memory, and allocations are measured data. The
+  table's language and team-fit statements are engineering judgments.
+- A “modified file” is counted from the Git diff; code additions/removals use
+  `git diff --numstat`. A replacement is reported as a file/component change,
+  not disguised as an exact count of semantically changed lines.
+- Cognitive complexity scores are not compared directly across languages.
+  Control-flow and state changes are described alongside the metrics.
+- The baseline results are not a verdict about scalability. Extension results
+  must include regressions on unchanged workloads and a workload that exercises
+  each new requirement.

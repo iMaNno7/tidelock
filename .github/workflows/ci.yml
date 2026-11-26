@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test Go with race detector
+        working-directory: go
+        run: go test -race ./...
+      - name: Vet Go
+        working-directory: go
+        run: go vet ./...
+      - name: Test .NET
+        run: dotnet test csharp/Tidelock.slnx --configuration Release
+      - name: Cross-language golden fixtures
+        run: bash scripts/check-cross-language.sh
+      - name: Cross-language journal recovery
+        run: python3 scripts/check-journal-interoperability.py

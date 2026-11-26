@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Tidelock.Core/Tidelock.Core.csproj" />
+  <Project Path="src/Tidelock.Cli/Tidelock.Cli.csproj" />
+  <Project Path="tests/Tidelock.Tests/Tidelock.Tests.csproj" />
+</Solution>

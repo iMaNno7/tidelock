@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/TestResults/
+*.journal
+/go/tidelock
+/go/tidelock.exe
+.DS_Store

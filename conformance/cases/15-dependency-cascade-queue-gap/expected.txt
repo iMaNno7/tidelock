@@ -1,0 +1,17 @@
+# sequencer
+# EUR
+queue,x
+hold,y
+queue,z
+queue,w
+cycle,1,2,20
+settle,z,cycle,1
+settle,w,cycle,1
+reject,x,EOD_UNSETTLED
+reject,y,EOD_UNSETTLED
+eod,1
+# balances
+EUR,A,0
+EUR,B,0
+EUR,C,0
+EUR,D,5
