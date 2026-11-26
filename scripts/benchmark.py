@@ -16,14 +16,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def config(participants, max_pending, initial_a=0):
+def config(participants, max_pending, initial_a=0, account_policy=None):
     accounts = []
     for i in range(participants):
-        accounts.append({
+        account = {
             "id": f"P{i:03d}", "active": True,
             "accounts": [{"currency": "EUR", "balance": initial_a if i == 0 else 0,
                           "creditLine": 0, "urgentReserve": 0, "maxPayment": 0, "dailyCap": 0}],
-        })
+        }
+        if i == 0 and account_policy is not None:
+            account["accounts"][0]["queuePolicy"] = account_policy
+        accounts.append(account)
     value = {"type": "config", "queuePolicy": "fifo", "cycleEvery": 0,
              "maxAmount": 1_000_000_000_000, "maxPending": max_pending,
              "currencies": ["EUR"], "participants": accounts}
@@ -33,16 +36,23 @@ def config(participants, max_pending, initial_a=0):
 def write_workload(path, kind, count, participants=32):
     max_pending = min(1_000_000, max(1, count + 1))
     opening = count if kind == "gross" else 0
+    if kind == "account-policy":
+        participants = 2
+        opening = count // 2
     with path.open("w", encoding="utf-8", newline="\n") as stream:
-        stream.write(config(participants, max_pending, opening) + "\n")
+        override = "bypass" if kind == "account-policy" else None
+        stream.write(config(participants, max_pending, opening, override) + "\n")
         for i in range(count):
             sender = i % participants
             receiver = (sender + 1) % participants
             if kind == "gross":
                 sender, receiver = 0, 1
+            elif kind == "account-policy":
+                sender, receiver = 0, 1
             payment = {"type": "pay", "id": f"p{i}", "day": 1, "currency": "EUR",
                        "from": f"P{sender:03d}", "to": f"P{receiver:03d}",
-                       "amount": 1, "priority": "normal"}
+                       "amount": count if kind == "account-policy" and i == 0 else 1,
+                       "priority": "normal"}
             if kind == "dependency-chain" and i > 0:
                 payment["after"] = f"p{i - 1}"
             stream.write(json.dumps(payment, separators=(",", ":")) + "\n")
@@ -125,6 +135,7 @@ def main():
         ("ring-4096", "ring", 4_096, 32),
         ("ring-16384", "ring", 16_384, 32),
         ("dependency-chain-4096", "dependency-chain", 4_096, 32),
+        ("account-policy-4096", "account-policy", 4_096, 2),
     ]
     with tempfile.TemporaryDirectory(prefix="tidelock-bench-") as directory:
         temp = Path(directory)

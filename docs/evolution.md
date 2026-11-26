@@ -57,5 +57,32 @@ scores directly.
 
 The benchmark host, raw samples, and limitations remain available under
 [`benchmarks/results`](../benchmarks/results) and in
-[`benchmarks.md`](benchmarks.md). Stage outcomes will be added as each
-implementation and its independent fixture checks pass.
+[`benchmarks.md`](benchmarks.md). Stage outcomes are recorded below.
+
+## E1 results: account-scoped queue policy
+
+The E1 commit adds an optional policy to the configured account and resolves
+the effective value once during configuration parsing. Arrival eligibility and
+drain dispatch consult the sender's account; gridlock selection did not change.
+Omitted overrides pass every original fixture unchanged.
+
+- Production diff: 4 files, 58 added and 27 removed lines (`git diff --numstat`).
+- Test diff: 3 files, 56 added and 3 removed lines; added independent fixture
+  16, and made both fixture runners discover cases instead of asserting a
+  hard-coded count.
+- Components changed: Go config DTO and partition; C# configuration model/parser
+  and partition engine. No queue index or journal format changed.
+- The account-policy stress case measured 969,790 Go and 345,841 .NET commands/s
+  at p50. Its final Go and .NET digests matched.
+- Across the six unchanged batch workloads, p50 throughput moved between
+  -0.86% and +1.07% relative to baseline; this is within local run variation,
+  with no measurable broad regression.
+- Validation after E1: 46 Go tests including race, 24 .NET tests, all 16 shared
+  fixtures across Go/.NET and Go worker counts, Go vet, and bidirectional journal
+  recovery passed.
+
+This extension adds no policy interface or runtime reconfiguration layer. Both
+engines store one effective enum per account. The result is modest in both
+languages; it illustrates configuration propagation rather than a language
+advantage. See the raw [`E1 samples`](../benchmarks/results/e1-local.json) and
+[`E1 throughput chart`](../benchmarks/results/batch-throughput-e1.svg).

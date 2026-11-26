@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ const (
 // Account is the static configuration of one participant account.
 type Account struct {
 	Participant   string
+	Policy        QueuePolicy
 	Balance       int64
 	CreditLine    int64
 	UrgentReserve int64
@@ -79,12 +81,13 @@ type participantDTO struct {
 }
 
 type accountDTO struct {
-	Currency      *string `json:"currency"`
-	Balance       *int64  `json:"balance"`
-	CreditLine    *int64  `json:"creditLine"`
-	UrgentReserve *int64  `json:"urgentReserve"`
-	MaxPayment    *int64  `json:"maxPayment"`
-	DailyCap      *int64  `json:"dailyCap"`
+	Currency      *string        `json:"currency"`
+	QueuePolicy   jsontext.Value `json:"queuePolicy"`
+	Balance       *int64         `json:"balance"`
+	CreditLine    *int64         `json:"creditLine"`
+	UrgentReserve *int64         `json:"urgentReserve"`
+	MaxPayment    *int64         `json:"maxPayment"`
+	DailyCap      *int64         `json:"dailyCap"`
 }
 
 var errMissingField = errors.New("config: missing field")
@@ -112,14 +115,11 @@ func ParseConfig(line []byte) (*Config, error) {
 		currencyIndex: map[string]int{},
 		participants:  map[string]*participant{},
 	}
-	switch *d.QueuePolicy {
-	case "fifo":
-		c.Policy = FIFO
-	case "bypass":
-		c.Policy = Bypass
-	default:
+	policy, ok := parseQueuePolicy(*d.QueuePolicy)
+	if !ok {
 		return nil, fmt.Errorf("config: unknown queuePolicy %q", *d.QueuePolicy)
 	}
+	c.Policy = policy
 	if c.CycleEvery < 0 || c.CycleEvery > 1_000_000_000 {
 		return nil, errors.New("config: cycleEvery out of range")
 	}
@@ -184,15 +184,40 @@ func (c *Config) addParticipants(list []participantDTO) error {
 			if *a.Balance < -*a.CreditLine || *a.Balance > maxMoney {
 				return fmt.Errorf("config: balance out of range for %q", *p.ID)
 			}
+			policy := c.Policy
+			if len(a.QueuePolicy) > 0 {
+				if a.QueuePolicy.Kind() != jsontext.KindString {
+					return fmt.Errorf("config: invalid account queuePolicy for %q", *p.ID)
+				}
+				var value string
+				if err := json.Unmarshal(a.QueuePolicy, &value); err != nil {
+					return fmt.Errorf("config: invalid account queuePolicy for %q", *p.ID)
+				}
+				var ok bool
+				if policy, ok = parseQueuePolicy(value); !ok {
+					return fmt.Errorf("config: unknown account queuePolicy %q", value)
+				}
+			}
 			cur := &c.Currencies[ci]
 			entry.accounts[ci] = int32(len(cur.Accounts))
 			cur.Accounts = append(cur.Accounts, Account{
-				Participant: *p.ID, Balance: *a.Balance, CreditLine: *a.CreditLine,
+				Participant: *p.ID, Policy: policy, Balance: *a.Balance, CreditLine: *a.CreditLine,
 				UrgentReserve: *a.UrgentReserve, MaxPayment: *a.MaxPayment, DailyCap: *a.DailyCap,
 			})
 		}
 	}
 	return nil
+}
+
+func parseQueuePolicy(value string) (QueuePolicy, bool) {
+	switch value {
+	case "fifo":
+		return FIFO, true
+	case "bypass":
+		return Bypass, true
+	default:
+		return 0, false
+	}
 }
 
 func compareStrings(a, b string) int {

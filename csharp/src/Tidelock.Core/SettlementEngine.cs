@@ -338,7 +338,7 @@ internal sealed class Partition
         else
         {
             from.Queue.Insert(payment);
-            var eligible = _config.Policy == QueuePolicy.Bypass || ReferenceEquals(from.Queue.First, payment);
+            var eligible = from.Config.Policy == QueuePolicy.Bypass || ReferenceEquals(from.Queue.First, payment);
             if (eligible && payment.Amount <= from.Available(payment.Urgent))
             {
                 SettleGross(payment);
@@ -448,7 +448,7 @@ internal sealed class Partition
             var accountIndex = _dirty[_dirtyHead++];
             var account = Accounts[accountIndex];
             account.Dirty = false;
-            if (_config.Policy == QueuePolicy.Fifo)
+            if (account.Config.Policy == QueuePolicy.Fifo)
             {
                 while (account.Queue.First is { } head && head.Amount <= account.Available(head.Urgent))
                     SettleGross(head);

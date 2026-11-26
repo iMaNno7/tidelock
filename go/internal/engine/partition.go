@@ -177,7 +177,7 @@ func (p *Partition) submit(op *Op) {
 		p.out.begin("hold").str(x.id).end()
 	} else {
 		from.queue.insert(x)
-		eligible := p.cfg.Policy == Bypass || from.queue.first() == x
+		eligible := from.cfg.Policy == Bypass || from.queue.first() == x
 		if eligible && x.amount <= from.available(x.urgent) {
 			p.settleGross(x)
 			p.drain()
@@ -283,7 +283,7 @@ func (p *Partition) drain() {
 		p.dirtyHead++
 		a := &p.accounts[i]
 		a.dirty = false
-		if p.cfg.Policy == FIFO {
+		if a.cfg.Policy == FIFO {
 			for x := a.queue.first(); x != nil && x.amount <= a.available(x.urgent); x = a.queue.first() {
 				p.settleGross(x)
 			}

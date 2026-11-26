@@ -19,14 +19,17 @@ From the repository root:
 
 ```sh
 python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/baseline-local.json
+python3 scripts/benchmark.py --iterations 100 --output benchmarks/results/e1-local.json
 python3 scripts/benchmark-http.py
 python3 scripts/render-benchmark-chart.py
+python3 scripts/render-benchmark-chart.py --input benchmarks/results/e1-local.json --output benchmarks/results/batch-throughput-e1.svg
 ```
 
 The first script builds both release executables and runs the same JSONL input
 bytes through each implementation. It includes gross settlement at 10,000 and
 100,000 payments, an offsetting ring at 128, 4,096, and 16,384 payments, and a
-4,096-payment dependency chain. It reports runtime, wall time, process CPU
+4,096-payment dependency chain. After E1 it also runs a 4,096-payment
+account-policy workload. It reports runtime, wall time, process CPU
 time, bytes allocated during each measured batch, post-run heap size, peak RSS,
 gross/netted counts, and cycle time. Each scenario includes a warm-up and
 checks that the final Go and .NET digests agree. Go parser workers are fixed at
@@ -97,6 +100,13 @@ In this run Go led the batch workloads and replay startup, while .NET was
 slightly faster in localhost durable writes. The small set of workloads, host,
 and runtime startup behavior limit these observations; see the cross-dimension
 discussion in [`language-comparison.md`](language-comparison.md).
+
+The E1 run adds the `account-policy-4096` workload: the sender overrides global
+FIFO with bypass, queues a blocked large payment, settles affordable small
+payments, then resolves the remaining gridlock at EOD. Median throughput was
+969,790 Go and 345,841 .NET commands/s. The E1 chart and all raw samples are in
+[`batch-throughput-e1.svg`](../benchmarks/results/batch-throughput-e1.svg) and
+[`e1-local.json`](../benchmarks/results/e1-local.json).
 
 ## Limits of interpretation
 

@@ -39,6 +39,34 @@ func TestStatValueSaturatesAndReportsOverflow(t *testing.T) {
 	}
 }
 
+func TestAccountQueuePolicyInheritanceAndValidation(t *testing.T) {
+	config := func(field string) []byte {
+		return []byte(fmt.Sprintf(`{"type":"config","queuePolicy":"bypass","cycleEvery":0,"maxAmount":1,"maxPending":1,"currencies":["EUR"],"participants":[{"id":"A","active":true,"accounts":[{"currency":"EUR",%s"balance":0,"creditLine":0,"urgentReserve":0,"maxPayment":0,"dailyCap":0}]}]}`, field))
+	}
+	for _, test := range []struct {
+		name, field string
+		want        QueuePolicy
+	}{
+		{name: "inherits global", want: Bypass},
+		{name: "overrides global", field: `"queuePolicy":"fifo",`, want: FIFO},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parsed, err := ParseConfig(config(test.field))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := parsed.Currencies[0].Accounts[0].Policy; got != test.want {
+				t.Fatalf("account policy = %v, want %v", got, test.want)
+			}
+		})
+	}
+	for _, field := range []string{`"queuePolicy":null,`, `"queuePolicy":17,`, `"queuePolicy":"other",`} {
+		if _, err := ParseConfig(config(field)); err == nil {
+			t.Fatalf("invalid account policy %s was accepted", field)
+		}
+	}
+}
+
 func TestConcurrentEngineAccess(t *testing.T) {
 	e := New(testConfig(t, "fifo", 0), Options{})
 	var wg sync.WaitGroup

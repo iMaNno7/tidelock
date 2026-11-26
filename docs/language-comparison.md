@@ -31,6 +31,22 @@ HTTP handling, process startup, and runtime behavior.
 | Codebase evolution | To be measured across the three shared extension commits | To be measured across the same commits | Compare files, components, and diff lines stage by stage; do not infer maintainability from line count alone. |
 | Team and toolchain fit | Strong fit for small, explicit services and deployment with a compact runtime | Strong fit where .NET libraries, IDE/refactoring support, and existing C# teams are available | Organizational experience, integration ecosystem, and operational standards can outweigh these local results. |
 
+## Evidence from E1
+
+The first extension added an optional account-level enum and used the existing
+queue indexes in both implementations. Four production files changed in total
+across Go and C#, adding 58 lines and removing 27 by `git diff --numstat`; the
+new configuration affected arrival eligibility and queue draining. No new
+strategy interface, generic abstraction, or mutable shared configuration was
+needed. Both implementations preserved the global fallback and rejected
+invalid/null override values.
+
+The 4,096-payment override workload ran at 969,790 Go and 345,841 .NET commands/s
+at p50 on this host. The six unchanged workloads stayed within about 1.1% of
+their baseline p50 throughput in either direction. This small configuration
+extension did not expose a clear maintainability or extensibility difference;
+the later stateful changes provide a stronger comparison.
+
 ## Interpretation rules
 
 - Throughput, latency, CPU, memory, and allocations are measured data. The

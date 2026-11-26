@@ -12,7 +12,7 @@ public sealed class ConformanceTests
         var root = FindRepositoryRoot();
         var cases = Directory.GetDirectories(Path.Combine(root, "conformance", "cases"))
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(15, cases.Length);
+        Assert.NotEmpty(cases);
         foreach (var directory in cases)
         {
             var input = File.ReadAllBytes(Path.Combine(directory, "input.jsonl"));
@@ -43,6 +43,24 @@ public sealed class ConformanceTests
         var json = "{\"type\":\"config\",\"queuePolicy\":\"fifo\",\"cycleEvery\":0,\"maxAmount\":9223372036854775808,\"maxPending\":1,\"currencies\":[],\"participants\":[]}";
         Assert.ThrowsAny<Exception>(() => Config.Parse(Encoding.UTF8.GetBytes(json)));
         Assert.ThrowsAny<Exception>(() => Config.Parse(new byte[Limits.MaxLineBytes + 1]));
+    }
+
+    [Fact]
+    public void AccountQueuePolicyInheritsAndOverridesGlobalPolicy()
+    {
+        var inherited = Config.Parse(Encoding.UTF8.GetBytes(AccountPolicyConfig("bypass", null)));
+        var overridden = Config.Parse(Encoding.UTF8.GetBytes(AccountPolicyConfig("bypass", "\"fifo\"")));
+        Assert.Equal(QueuePolicy.Bypass, inherited.Currencies[0].Accounts[0].Policy);
+        Assert.Equal(QueuePolicy.Fifo, overridden.Currencies[0].Accounts[0].Policy);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("17")]
+    [InlineData("\"other\"")]
+    public void AccountQueuePolicyRejectsNullWrongTypesAndUnknownValues(string value)
+    {
+        Assert.ThrowsAny<Exception>(() => Config.Parse(Encoding.UTF8.GetBytes(AccountPolicyConfig("fifo", value))));
     }
 
     [Fact]
@@ -134,6 +152,13 @@ public sealed class ConformanceTests
             total += balance;
         }
         Assert.Equal(500, total);
+    }
+
+    private static string AccountPolicyConfig(string globalPolicy, string? accountPolicy)
+    {
+        var policyField = accountPolicy is null ? "" : $"\"queuePolicy\":{accountPolicy},";
+        return "{\"type\":\"config\",\"queuePolicy\":\"" + globalPolicy + "\",\"cycleEvery\":0,\"maxAmount\":1,\"maxPending\":1,\"currencies\":[\"EUR\"],\"participants\":[{\"id\":\"A\",\"active\":true,\"accounts\":[{\"currency\":\"EUR\"," + policyField +
+            "\"balance\":0,\"creditLine\":0,\"urgentReserve\":0,\"maxPayment\":0,\"dailyCap\":0}]}]}";
     }
 
     private static string TestConfig(string policy, int cycleEvery, int openingBalance) =>

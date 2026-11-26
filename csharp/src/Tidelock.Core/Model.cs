@@ -15,7 +15,7 @@ public static class Limits
 public enum QueuePolicy : byte { Fifo, Bypass }
 
 public sealed record AccountConfig(string Participant, long Balance, long CreditLine,
-    long UrgentReserve, long MaxPayment, long DailyCap);
+    long UrgentReserve, long MaxPayment, long DailyCap, QueuePolicy Policy);
 
 public sealed record CurrencyConfig(string Code, AccountConfig[] Accounts);
 
@@ -54,12 +54,7 @@ public sealed class Config
         RequireExact(root, ["type", "queuePolicy", "cycleEvery", "maxAmount", "maxPending", "currencies", "participants"]);
         if (String(root["type"]) != "config") throw new FormatException("first line must have type config");
 
-        var policy = String(root["queuePolicy"]) switch
-        {
-            "fifo" => QueuePolicy.Fifo,
-            "bypass" => QueuePolicy.Bypass,
-            var value => throw new FormatException($"unknown queuePolicy {value}")
-        };
+        var policy = ParseQueuePolicy(String(root["queuePolicy"]));
         var cycleEvery = Integer(root["cycleEvery"]);
         var maxAmount = Integer(root["maxAmount"]);
         var maxPendingValue = Integer(root["maxPending"]);
@@ -97,8 +92,9 @@ public sealed class Config
             foreach (var accountElement in participant.Accounts)
             {
                 var fields = Object(accountElement,
-                    ["currency", "balance", "creditLine", "urgentReserve", "maxPayment", "dailyCap"]);
-                RequireExact(fields, ["currency", "balance", "creditLine", "urgentReserve", "maxPayment", "dailyCap"]);
+                    ["currency", "queuePolicy", "balance", "creditLine", "urgentReserve", "maxPayment", "dailyCap"]);
+                if (new[] { "currency", "balance", "creditLine", "urgentReserve", "maxPayment", "dailyCap" }
+                    .Any(name => !fields.ContainsKey(name))) throw new FormatException("missing required account field");
                 var code = String(fields["currency"]);
                 if (!currencyIndexes.TryGetValue(code, out var currencyIndex) || indexes[currencyIndex] >= 0)
                     throw new FormatException($"bad or repeated account currency for {participant.Id}");
@@ -107,6 +103,9 @@ public sealed class Config
                 var reserve = Integer(fields["urgentReserve"]);
                 var maxPayment = Integer(fields["maxPayment"]);
                 var dailyCap = Integer(fields["dailyCap"]);
+                var accountPolicy = fields.TryGetValue("queuePolicy", out var accountPolicyValue)
+                    ? ParseQueuePolicy(String(accountPolicyValue))
+                    : policy;
                 if (creditLine is < 0 or > Limits.MaxMoney || reserve is < 0 or > Limits.MaxMoney ||
                     maxPayment is < 0 or > Limits.MaxMoney || dailyCap is < 0 or > Limits.MaxMoney)
                     throw new FormatException($"account limit out of range for {participant.Id}");
@@ -114,7 +113,7 @@ public sealed class Config
                     throw new FormatException($"balance out of range for {participant.Id}");
                 indexes[currencyIndex] = accountLists[currencyIndex].Count;
                 accountLists[currencyIndex].Add(new AccountConfig(participant.Id, balance,
-                    creditLine, reserve, maxPayment, dailyCap));
+                    creditLine, reserve, maxPayment, dailyCap, accountPolicy));
             }
         }
 
@@ -175,6 +174,13 @@ public sealed class Config
 
     internal static bool ValidCurrency(string value) => value.Length == 3 &&
         value.All(c => c is >= 'A' and <= 'Z');
+
+    private static QueuePolicy ParseQueuePolicy(string value) => value switch
+    {
+        "fifo" => QueuePolicy.Fifo,
+        "bypass" => QueuePolicy.Bypass,
+        _ => throw new FormatException($"unknown queuePolicy {value}")
+    };
 
     private static bool IsInteger(string value)
     {
