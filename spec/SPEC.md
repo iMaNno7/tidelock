@@ -303,4 +303,3 @@ Both services expose the same contract. Bodies are JSON.
   same atomic cycle.
 - **INV-5** After any command, no queued payment that the queue policy makes
   eligible is affordable.
-EOD
